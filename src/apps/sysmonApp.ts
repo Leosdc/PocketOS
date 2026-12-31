@@ -1,8 +1,9 @@
 import { PocketKernel } from "../kernel/kernel.js";
+import { ProcessInfo } from "../kernel/types.js";
 import { ThemePalette } from "../themes/themes.js";
 import { FrameBuffer, Rect } from "../tui/buffer.js";
 import { KeyEvent, MouseEvent } from "../tui/input.js";
-import { WindowApp } from "../wm/types.js";
+import { DesktopActions, WindowApp } from "../wm/types.js";
 
 function makeBar(pct: number, width: number): string {
   const clamped = Math.max(0, Math.min(100, pct));
@@ -13,28 +14,69 @@ function makeBar(pct: number, width: number): string {
 export class SystemMonitorApp implements WindowApp {
   public readonly appType = "sysmon";
   private readonly kernel: PocketKernel;
+  private readonly actions: DesktopActions;
   private selectedIdx = 0;
+  private tickCount = 0;
   private message = "Selecione um processo e pressione Del ou clique em [Encerrar PID]";
 
-  constructor(kernel: PocketKernel) {
+  constructor(kernel: PocketKernel, actions: DesktopActions) {
     this.kernel = kernel;
+    this.actions = actions;
   }
 
   public getTitle(): string {
-    return "Monitor de Sistema (SysMon)";
+    const ssh = this.actions.getSshSession();
+    return ssh ? `[SSH] Monitor - ${ssh.info.hostname}` : "Monitor de Sistema (SysMon)";
+  }
+
+  public onTick(): void {
+    const ssh = this.actions.getSshSession();
+    if (!ssh || !ssh.isConnected) return;
+    this.tickCount++;
+    if (this.tickCount % 4 === 0) {
+      void ssh.refreshSystemInfo().then(() => this.actions.requestRender()).catch(() => undefined);
+    }
+  }
+
+  private getSnapshot(): {
+    ramUsedMB: number;
+    ramTotalMB: number;
+    cpuCores: number;
+    coreLoads: number[];
+    procs: ProcessInfo[];
+  } {
+    const ssh = this.actions.getSshSession();
+    if (ssh && ssh.isConnected) {
+      const info = ssh.info;
+      return {
+        ramUsedMB: info.ramUsedMB,
+        ramTotalMB: info.ramTotalMB,
+        cpuCores: info.cpuCores,
+        coreLoads: Array.from({ length: Math.min(8, info.cpuCores) }, () => Math.round(info.avgCpuPct)),
+        procs: info.processes,
+      };
+    }
+    const stats = this.kernel.getStats();
+    return {
+      ramUsedMB: stats.ramUsedMB,
+      ramTotalMB: stats.ramTotalMB,
+      cpuCores: stats.cpuCores,
+      coreLoads: stats.coreLoads,
+      procs: this.kernel.listProcesses(),
+    };
   }
 
   public render(buf: FrameBuffer, rect: Rect, theme: ThemePalette): void {
     buf.fillRect(rect, { fg: theme.windowFg, bg: theme.windowBg });
-    const stats = this.kernel.getStats();
-    const procs = this.kernel.listProcesses();
+    const snap = this.getSnapshot();
+    const procs = snap.procs;
     if (this.selectedIdx >= procs.length) this.selectedIdx = Math.max(0, procs.length - 1);
 
     let y = rect.y;
     const barW = Math.max(10, Math.min(28, rect.w - 30));
 
     // RAM bar
-    const ramPct = Math.round((stats.ramUsedMB / Math.max(1, stats.ramTotalMB)) * 100);
+    const ramPct = Math.round((snap.ramUsedMB / Math.max(1, snap.ramTotalMB)) * 100);
     buf.drawText(rect.x + 1, y, "RAM ", { fg: theme.accent, bg: theme.windowBg, bold: true });
     buf.drawText(rect.x + 5, y, `[${makeBar(ramPct, barW)}]`, {
       fg: ramPct > 80 ? theme.danger : theme.success,
@@ -43,19 +85,18 @@ export class SystemMonitorApp implements WindowApp {
     buf.drawText(
       rect.x + 8 + barW,
       y,
-      `${stats.ramUsedMB}/${stats.ramTotalMB} MB (${ramPct}%)`,
+      `${snap.ramUsedMB}/${snap.ramTotalMB} MB (${ramPct}%)`,
       { fg: theme.windowFg, bg: theme.windowBg },
       rect.w - (9 + barW),
     );
     y++;
 
-    // CPU cores (up to 4 rows, 2 cores per row if >4)
-    const perRow = stats.cpuCores > 4 ? 2 : 1;
+    const perRow = snap.coreLoads.length > 4 ? 2 : 1;
     const coreBarW = perRow === 2 ? Math.max(6, Math.floor((rect.w - 28) / 2)) : barW;
-    for (let i = 0; i < stats.coreLoads.length && y < rect.y + 6; i += perRow) {
-      for (let col = 0; col < perRow && i + col < stats.coreLoads.length; col++) {
+    for (let i = 0; i < snap.coreLoads.length && y < rect.y + 6; i += perRow) {
+      for (let col = 0; col < perRow && i + col < snap.coreLoads.length; col++) {
         const coreIdx = i + col;
-        const load = stats.coreLoads[coreIdx] ?? 0;
+        const load = snap.coreLoads[coreIdx] ?? 0;
         const ox = rect.x + 1 + col * Math.floor(rect.w / 2);
         buf.drawText(ox, y, `CPU${coreIdx}`, { fg: theme.accent, bg: theme.windowBg, bold: true });
         buf.drawText(ox + 4, y, `[${makeBar(load, coreBarW)}]`, {
@@ -67,7 +108,6 @@ export class SystemMonitorApp implements WindowApp {
       y++;
     }
 
-    // Action bar
     y++;
     buf.fillRect({ x: rect.x, y, w: rect.w, h: 1 }, { fg: theme.windowFg, bg: theme.surfaceBg });
     buf.drawText(rect.x + 1, y, "PID   USER      RAM    CPU%   PROCESSO", {
@@ -94,16 +134,30 @@ export class SystemMonitorApp implements WindowApp {
       buf.drawText(rect.x + 1, listStartY + i, row, { fg, bg, bold: selected }, rect.w - 2);
     }
 
-    // Footer
     const footY = rect.y + rect.h - 1;
     buf.fillRect({ x: rect.x, y: footY, w: rect.w, h: 1 }, { fg: theme.mutedFg, bg: theme.surfaceBg });
     buf.drawText(rect.x + 1, footY, this.message, { fg: theme.mutedFg, bg: theme.surfaceBg }, rect.w - 2);
   }
 
   private killSelected(): void {
-    const procs = this.kernel.listProcesses();
-    const p = procs[this.selectedIdx];
+    const snap = this.getSnapshot();
+    const p = snap.procs[this.selectedIdx];
     if (!p) return;
+    const ssh = this.actions.getSshSession();
+    if (ssh && ssh.isConnected) {
+      void ssh
+        .killProcess(p.pid)
+        .then(() => {
+          this.message = `PID remoto ${p.pid} (${p.name}) encerrado.`;
+          return ssh.refreshSystemInfo();
+        })
+        .catch((err: Error) => {
+          this.message = err.message;
+        })
+        .finally(() => this.actions.requestRender());
+      return;
+    }
+
     try {
       this.kernel.killProcess(p.pid);
       this.message = `Processo ${p.pid} (${p.name}) encerrado.`;
@@ -113,7 +167,7 @@ export class SystemMonitorApp implements WindowApp {
   }
 
   public onKey(ev: KeyEvent): void {
-    const procs = this.kernel.listProcesses();
+    const procs = this.getSnapshot().procs;
     if (ev.name === "up") this.selectedIdx = Math.max(0, this.selectedIdx - 1);
     else if (ev.name === "down") this.selectedIdx = Math.min(Math.max(0, procs.length - 1), this.selectedIdx + 1);
     else if (ev.name === "delete" || ev.name === "k") this.killSelected();
@@ -121,8 +175,8 @@ export class SystemMonitorApp implements WindowApp {
 
   public onMouse(ev: MouseEvent, localX: number, localY: number, rect: Rect): void {
     if (ev.action !== "down" || ev.button !== "left") return;
-    const stats = this.kernel.getStats();
-    const cpuRows = Math.min(5, Math.ceil(stats.cpuCores / (stats.cpuCores > 4 ? 2 : 1)));
+    const snap = this.getSnapshot();
+    const cpuRows = Math.min(5, Math.ceil(snap.coreLoads.length / (snap.coreLoads.length > 4 ? 2 : 1)));
     const actionBarY = 1 + cpuRows + 1;
 
     if (localY === actionBarY && localX >= rect.w - 16) {
@@ -133,9 +187,7 @@ export class SystemMonitorApp implements WindowApp {
     const listStart = actionBarY + 1;
     if (localY >= listStart && localY < rect.h - 1) {
       const idx = localY - listStart;
-      if (idx < this.kernel.listProcesses().length) {
-        this.selectedIdx = idx;
-      }
+      if (idx < snap.procs.length) this.selectedIdx = idx;
     }
   }
 }
