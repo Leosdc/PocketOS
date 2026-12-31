@@ -182,6 +182,11 @@ export class FrameBuffer {
 
     for (let y = 0; y < this.height; y++) {
       for (let x = 0; x < this.width; x++) {
+        // Never write to the bottom-right corner cell (w-1, h-1):
+        // VT100 / Windows Terminal triggers auto-wrap + 1-line scroll there,
+        // which desynchronizes the entire screen from the double-buffer.
+        if (y === this.height - 1 && x === this.width - 1) continue;
+
         const idx = y * this.width + x;
         const next = this.back[idx];
         const prev = this.front[idx];
@@ -222,14 +227,22 @@ export class FrameBuffer {
         prev.dim = next.dim;
         prev.underline = next.underline;
 
-        cursorX = x + 1;
-        cursorY = y;
+        // If char is non-ASCII, force explicit cursor positioning on the next cell
+        // so ambiguous-width glyphs can never cause horizontal cursor drift.
+        if (next.char.charCodeAt(0) > 127) {
+          cursorX = -1;
+          cursorY = -1;
+        } else {
+          cursorX = x + 1;
+          cursorY = y;
+        }
       }
     }
 
     if (out.length > 0) {
       out.push("\x1b[0m");
+      return `\x1b[?2026h${out.join("")}\x1b[?2026l`;
     }
-    return out.join("");
+    return "";
   }
 }

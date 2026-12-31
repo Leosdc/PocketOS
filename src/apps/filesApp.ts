@@ -41,7 +41,7 @@ export class FilesApp implements WindowApp {
 
     // Toolbar row (localY = 0)
     buf.fillRect({ x: rect.x, y: rect.y, w: rect.w, h: 1 }, { fg: theme.windowFg, bg: theme.surfaceBg });
-    buf.drawText(rect.x + 1, rect.y, "[⬆ Subir]", { fg: theme.accent, bg: theme.surfaceBg, bold: true });
+    buf.drawText(rect.x + 1, rect.y, "[^ Subir]", { fg: theme.accent, bg: theme.surfaceBg, bold: true });
     buf.drawText(rect.x + 11, rect.y, "[+Pasta]", { fg: theme.success, bg: theme.surfaceBg, bold: true });
     buf.drawText(rect.x + 20, rect.y, "[+Arq]", { fg: theme.success, bg: theme.surfaceBg, bold: true });
     buf.drawText(rect.x + 27, rect.y, "[Excluir]", { fg: theme.danger, bg: theme.surfaceBg, bold: true });
@@ -78,7 +78,7 @@ export class FilesApp implements WindowApp {
         const fg = selected ? theme.selectionFg : item.type === "dir" ? theme.accent : theme.windowFg;
         buf.fillRect({ x: rect.x, y: listY + row, w: rect.w, h: 1 }, { fg, bg });
 
-        const icon = item.type === "dir" ? "▸ [DIR] " : "  [TXT] ";
+        const icon = item.type === "dir" ? "> [DIR] " : "  [TXT] ";
         const meta =
           item.type === "dir"
             ? `${Object.keys(item.children ?? {}).length} itens`

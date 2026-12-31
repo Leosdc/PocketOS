@@ -38,6 +38,8 @@ export class WindowManager {
 
   private resolveExit: ((reason: SessionExitReason) => void) | null = null;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
+  private renderTimer: ReturnType<typeof setTimeout> | null = null;
+  private renderScheduled = false;
   private unsubEvent: (() => void) | null = null;
   private unsubResize: (() => void) | null = null;
 
@@ -90,10 +92,24 @@ export class WindowManager {
       clearInterval(this.tickTimer);
       this.tickTimer = null;
     }
+    if (this.renderTimer) {
+      clearTimeout(this.renderTimer);
+      this.renderTimer = null;
+    }
     this.unsubEvent?.();
     this.unsubResize?.();
     this.resolveExit?.(reason);
     this.resolveExit = null;
+  }
+
+  private scheduleRender(): void {
+    if (this.renderScheduled) return;
+    this.renderScheduled = true;
+    this.renderTimer = setTimeout(() => {
+      this.renderScheduled = false;
+      this.renderTimer = null;
+      this.render();
+    }, 16);
   }
 
   private showToast(msg: string): void {
@@ -265,22 +281,27 @@ export class WindowManager {
 
   private getStartMenuItems(): StartMenuItem[] {
     return [
-      { label: "▸ Terminal (Ctrl+Alt+T)", action: () => this.openTerminal() },
-      { label: "▸ Arquivos (Files)", action: () => this.openFiles() },
-      { label: "▸ Monitor de Sistema", action: () => this.openSysMon() },
-      { label: "▸ Configuracoes / Temas", action: () => this.openSettings() },
-      { label: "↻ Reiniciar para BIOS", action: () => this.finish("reboot") },
-      { label: "⏻ Desligar PocketOS", action: () => this.finish("shutdown") },
+      { label: "> Terminal (Ctrl+Alt+T)", action: () => this.openTerminal() },
+      { label: "> Arquivos (Files)", action: () => this.openFiles() },
+      { label: "> Monitor de Sistema", action: () => this.openSysMon() },
+      { label: "> Configuracoes / Temas", action: () => this.openSettings() },
+      { label: "* Reiniciar para BIOS", action: () => this.finish("reboot") },
+      { label: "X Desligar PocketOS", action: () => this.finish("shutdown") },
     ];
   }
 
   private handleEvent(ev: InputEvent): void {
     if (ev.type === "key") {
       this.handleKey(ev);
+      this.render();
     } else {
       this.handleMouse(ev);
+      if (ev.action === "move" || ev.action === "drag") {
+        this.scheduleRender();
+      } else {
+        this.render();
+      }
     }
-    this.render();
   }
 
   private handleKey(ev: KeyEvent): void {
@@ -307,6 +328,12 @@ export class WindowManager {
 
     if (ev.ctrl && ev.name === "q") {
       this.finish("shutdown");
+      return;
+    }
+
+    if (ev.name === "f5" || (ev.ctrl && ev.name === "r")) {
+      this.screen.buffer.invalidate();
+      this.showToast("Tela redesenhada (F5)");
       return;
     }
 
@@ -524,9 +551,9 @@ export class WindowManager {
       this.renderStartMenu(buf, h - 1);
     }
 
-    // Mouse cursor always on top
+    // Mouse cursor always on top (strict 1-column glyph)
     buf.setClip(null);
-    buf.setCell(this.mouseX, this.mouseY, "▲", {
+    buf.setCell(this.mouseX, this.mouseY, "^", {
       fg: t.cursorFg,
       bg: t.cursorBg,
       bold: true,
@@ -557,11 +584,11 @@ export class WindowManager {
     buf.fillRect({ x: win.x + 1, y: win.y, w: Math.max(1, win.w - 2), h: 1 }, { fg: tbFg, bg: tbBg, bold: focused });
     buf.drawText(win.x + 2, win.y, win.app.getTitle(), { fg: tbFg, bg: tbBg, bold: focused }, Math.max(1, win.w - 13));
 
-    // Window controls: [_] [□] [×]
+    // Window controls: [_] [+] [x]
     if (win.w >= 14) {
       buf.drawText(win.x + win.w - 10, win.y, "[_]", { fg: tbFg, bg: tbBg, bold: true });
-      buf.drawText(win.x + win.w - 7, win.y, "[□]", { fg: tbFg, bg: tbBg, bold: true });
-      buf.drawText(win.x + win.w - 4, win.y, "[×]", { fg: focused ? t.windowFg : tbFg, bg: t.danger, bold: true });
+      buf.drawText(win.x + win.w - 7, win.y, "[+]", { fg: tbFg, bg: tbBg, bold: true });
+      buf.drawText(win.x + win.w - 4, win.y, "[x]", { fg: focused ? t.windowFg : tbFg, bg: t.danger, bold: true });
     }
 
     // Client area clipped
@@ -582,7 +609,7 @@ export class WindowManager {
     buf.fillRect({ x: 0, y, w, h: 1 }, { fg: t.taskbarFg, bg: t.taskbarBg });
 
     // Start button
-    buf.drawText(0, y, " ☰ PocketOS ", {
+    buf.drawText(0, y, " = PocketOS ", {
       fg: t.accentFg,
       bg: this.startMenuOpen ? t.success : t.accent,
       bold: true,

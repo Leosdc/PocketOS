@@ -105,7 +105,7 @@ export async function runBiosSetup(screen: TerminalScreen, initial?: Partial<Boo
       // Boot button
       const btnY = y + 16;
       const btnFocused = focusIdx === FIELDS.indexOf("boot");
-      const btnLabel = "  ▶  INICIAR POCKETOS (BOOT)  ";
+      const btnLabel = "  >  INICIAR POCKETOS (BOOT)  ";
       const btnX = x + Math.floor((w - btnLabel.length) / 2);
       buf.drawText(btnX, btnY, btnLabel, {
         fg: btnFocused ? theme.accentFg : theme.windowFg,
@@ -122,16 +122,12 @@ export async function runBiosSetup(screen: TerminalScreen, initial?: Partial<Boo
         w - 6,
       );
 
-      // Render mouse cursor on top
-      const under = buf.getBackCell(mouseX, mouseY);
-      buf.setCell(mouseX, mouseY, "▲", {
+      // Render mouse cursor on top (strict 1-column glyph)
+      buf.setCell(mouseX, mouseY, "^", {
         fg: theme.cursorFg,
         bg: theme.cursorBg,
         bold: true,
       });
-      if (under && mouseX + 1 < buf.width) {
-        // Subtle 1-cell highlight only at cursor itself
-      }
 
       screen.flush();
     };
