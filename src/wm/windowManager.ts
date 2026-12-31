@@ -352,7 +352,7 @@ export class WindowManager {
 
   private openSettings(): void {
     const app = new SettingsApp(this.kernel, this.actions);
-    this.spawnWindow(app, "settings", 14, 62, 16);
+    this.spawnWindow(app, "settings", 14, 66, 20);
   }
 
   private focusWindow(winId: number): void {
