@@ -60,6 +60,13 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+export interface TextOverlayItem {
+  nx: number;
+  ny: number;
+  text: string;
+  fg: string;
+}
+
 export class CdpBrowserEngine {
   private proc: ChildProcess | null = null;
   private ws: WebSocket | null = null;
@@ -264,6 +271,47 @@ export class CdpBrowserEngine {
   public async sendSpecialKey(key: string, code: string, windowsVirtualKeyCode: number): Promise<void> {
     await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode });
     await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
+  }
+
+  public async captureTextOverlays(): Promise<TextOverlayItem[]> {
+    const expr = `(() => {
+      const vw = window.innerWidth || 960;
+      const vh = window.innerHeight || 620;
+      const out = [];
+      const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode()) && out.length < 180) {
+        const text = (node.nodeValue || "").replace(/\\s+/g, " ").trim();
+        if (!text || text.length < 2) continue;
+        const parent = node.parentElement;
+        if (!parent) continue;
+        const tag = parent.tagName;
+        if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT") continue;
+        const style = getComputedStyle(parent);
+        if (style.visibility === "hidden" || style.display === "none" || style.opacity === "0") continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const r = range.getBoundingClientRect();
+        if (r.width < 4 || r.height < 6 || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) continue;
+        const m = (style.color || "").match(/\\d+/g);
+        let fg = "#ffffff";
+        if (m && m.length >= 3) {
+          const hex = (n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, "0");
+          fg = "#" + hex(m[0]) + hex(m[1]) + hex(m[2]);
+        }
+        out.push({ nx: Math.max(0, r.left / vw), ny: Math.max(0, r.top / vh), text: text.slice(0, 64), fg });
+      }
+      return JSON.stringify(out);
+    })()`;
+    try {
+      const res = (await this.send("Runtime.evaluate", { expression: expr, returnByValue: true })) as {
+        result?: { value?: string };
+      };
+      if (res?.result?.value) return JSON.parse(res.result.value) as TextOverlayItem[];
+    } catch {
+      // Ignore overlay eval error during navigation
+    }
+    return [];
   }
 
   public async captureFrame(): Promise<RgbaImage | null> {

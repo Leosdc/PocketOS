@@ -1,4 +1,4 @@
-import { CdpBrowserEngine, findChromiumBinary } from "../net/cdpBrowser.js";
+import { CdpBrowserEngine, findChromiumBinary, TextOverlayItem } from "../net/cdpBrowser.js";
 import { fetchBinary, fetchUrl, normalizeUserUrl, sanitizeTerminalText } from "../net/httpClient.js";
 import { FormDefinition, InlineLink, PageBlock, ParsedPage, parseHtmlToDocument } from "../net/htmlReader.js";
 import { decodeImageBuffer, HalfBlockCell, renderImageToHalfBlocks, RgbaImage } from "../net/imageRenderer.js";
@@ -66,6 +66,7 @@ export class BrowserApp implements WindowApp {
   private cdp: CdpBrowserEngine | null = null;
   private cdpInitPromise: Promise<CdpBrowserEngine | null> | null = null;
   private cdpFrame: RgbaImage | null = null;
+  private cdpOverlays: TextOverlayItem[] = [];
   private totalBlockedSession = 0;
   private history: string[] = ["pocket://home"];
   private historyIdx = 0;
@@ -122,8 +123,13 @@ export class BrowserApp implements WindowApp {
   private async refreshCdpFrame(): Promise<void> {
     if (!this.cdp) return;
     try {
-      const [frame, info] = await Promise.all([this.cdp.captureFrame(), this.cdp.getPageInfo()]);
+      const [frame, info, overlays] = await Promise.all([
+        this.cdp.captureFrame(),
+        this.cdp.getPageInfo(),
+        this.cdp.captureTextOverlays(),
+      ]);
       if (frame) this.cdpFrame = frame;
+      this.cdpOverlays = overlays;
       if (info.url && info.url !== "about:blank") this.urlInput = info.url;
       if (info.title) this.page.title = sanitizeTerminalText(info.title);
     } catch {
@@ -595,7 +601,7 @@ export class BrowserApp implements WindowApp {
     const bodyH = Math.max(1, rect.h - 3);
     const innerW = Math.max(16, rect.w - 2);
 
-    // Full-window TrueColor 24-bit Chromium screenshot mode!
+    // Full-window TrueColor 24-bit Chromium screenshot + crisp text overlay (Browsh-style)!
     if (this.visualMode && this.cdpFrame && this.urlInput !== "pocket://home") {
       const rendered = renderImageToHalfBlocks(this.cdpFrame, rect.w, bodyH, theme.surfaceBg);
       for (let row = 0; row < rendered.rows && row < bodyH; row++) {
@@ -603,6 +609,18 @@ export class BrowserApp implements WindowApp {
         for (let col = 0; col < line.length && col < rect.w; col++) {
           const cell = line[col]!;
           buf.setCell(rect.x + col, bodyY + row, "▀", { fg: cell.fg, bg: cell.bg });
+        }
+      }
+      // Crisp text overlay on top of matching pixel background colors
+      for (const ov of this.cdpOverlays) {
+        const tx = Math.floor(ov.nx * rendered.cols);
+        const ty = Math.floor(ov.ny * rendered.rows);
+        if (ty < 0 || ty >= bodyH || tx < 0 || tx >= rect.w) continue;
+        const clean = sanitizeTerminalText(ov.text);
+        for (let k = 0; k < clean.length && tx + k < rect.w; k++) {
+          const bgCell = rendered.cells[ty]?.[tx + k];
+          const bg = bgCell?.bg ?? theme.surfaceBg;
+          buf.setCell(rect.x + tx + k, bodyY + ty, clean[k]!, { fg: ov.fg, bg });
         }
       }
       const footY = rect.y + rect.h - 1;
