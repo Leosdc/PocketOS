@@ -4,6 +4,11 @@ Todas as mudanças notáveis do **PocketOS** serão documentadas neste arquivo.
 
 ## [Unreleased / Dev]
 
+### Adicionado (`feat/ssh-remote-desktop`)
+- **SSH Remote Desktop (GUI via SSH/SFTP)** usando `ssh2`: aplicativo **SSH Conector** (`[SSH ]` no Desktop / Menu Iniciar / `ssh user@host` no Terminal) com autenticação por senha (mascarada e nunca salva em disco) ou chave privada (`~/.ssh`).
+- Ao conectar, o Desktop exibe as pastas e arquivos reais do servidor remoto, a taskbar mostra `[SSH: host]`, o **SysMon** monitora RAM/vCPUs/processos reais do servidor e o **Terminal** executa comandos diretamente no servidor remoto.
+- **Clipboard `Ctrl+C`, `Ctrl+X`, `Ctrl+V` e Renomear (`F2`)** no Gerenciador de Arquivos (local e SFTP/SSH remoto com `posixShellQuote` anti-injeção) e `Ctrl+C`/`Ctrl+X`/`Ctrl+V` de linhas + salvamento remoto via SFTP (`Ctrl+S`) no **Editor**.
+
 ### Adicionado (`feat/pocket-brave-visual-engine`)
 - Motor de imagens reais **PNG (nativo via `node:zlib`) e JPEG (`jpeg-js`)** renderizado em **TrueColor 24-bit Half-Block (`▀`)** (2 pixels verticais por célula com composição alpha sobre o tema) + toggle `[Img: ON/OFF]`.
 - Suporte a **formulários, inputs de texto e botões interativos** (`<form>`, `<input>`, `<button>`) clicáveis e submetíveis diretamente dentro das páginas no **PocketBrave**.
