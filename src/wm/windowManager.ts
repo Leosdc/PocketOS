@@ -217,8 +217,8 @@ export class WindowManager {
       { id: "app:terminal", label: tr.iconTerminal, glyph: "[ >_ ]", kind: "app", target: "terminal", x: 3, y: 14 },
       { id: "app:browser", label: tr.iconBrowser, glyph: "[WEB ]", kind: "app", target: "browser", x: 3, y: 18 },
       { id: "app:store", label: tr.iconStore, glyph: "[PKG ]", kind: "app", target: "store", x: 3, y: 22 },
-      { id: "app:sysmon", label: tr.iconSysMon, glyph: "[CPU ]", kind: "app", target: "sysmon", x: 16, y: 2 },
-      { id: "app:settings", label: tr.iconSettings, glyph: "[CFG ]", kind: "app", target: "settings", x: 16, y: 6 },
+      { id: "app:sysmon", label: tr.iconSysMon, glyph: "[CPU ]", kind: "app", target: "sysmon", x: 18, y: 2 },
+      { id: "app:settings", label: tr.iconSettings, glyph: "[CFG ]", kind: "app", target: "settings", x: 18, y: 6 },
     ];
 
     if (this.sshSession && this.sshSession.isConnected) {
@@ -230,8 +230,8 @@ export class WindowManager {
           if (this.sshSession !== active) return;
           const populated = [...next];
           remoteEntries.slice(0, 10).forEach((entry, idx) => {
-            const col = idx < 5 ? 16 : 29;
-            const row = idx % 5;
+            const col = idx < 4 ? 18 : 33;
+            const row = idx < 4 ? idx + 2 : idx - 4;
             populated.push({
               id: `ssh:${entry.fullPath}`,
               label: entry.name.slice(0, 12),
@@ -250,7 +250,7 @@ export class WindowManager {
     }
 
     const desktopDir = `${this.kernel.homeDir}/Desktop`;
-    let row = 0;
+    let row = 2; // Start below SysMon (row 0) and Config (row 1) in column x=18
     try {
       const entries = this.kernel.vfs.listDir(desktopDir);
       for (const entry of entries) {
@@ -261,7 +261,7 @@ export class WindowManager {
           glyph: entry.type === "dir" ? "[DIR ]" : "[TXT ]",
           kind: entry.type,
           target: `${desktopDir}/${entry.name}`,
-          x: 16,
+          x: 18,
           y: 2 + row * 4,
         });
         row++;
@@ -280,7 +280,7 @@ export class WindowManager {
           glyph: "[DIR ]",
           kind: "dir",
           target: full,
-          x: 16,
+          x: 18,
           y: 2 + row * 4,
         });
         row++;
@@ -665,7 +665,7 @@ export class WindowManager {
 
     // Desktop icons
     for (const ic of this.icons) {
-      if (ev.x >= ic.x && ev.x < ic.x + 11 && ev.y >= ic.y && ev.y <= ic.y + 2) {
+      if (ev.x >= ic.x && ev.x < ic.x + 12 && ev.y >= ic.y && ev.y <= ic.y + 2) {
         if (ev.action === "down" && ev.button === "left") {
           this.selectedIconId = ic.id;
           this.focusedId = null;
@@ -725,9 +725,10 @@ export class WindowManager {
       const selected = ic.id === this.selectedIconId;
       const bg = selected ? t.selectionBg : t.desktopBg;
       const fg = selected ? t.selectionFg : ic.kind === "dir" ? t.accent : t.windowFg;
-      buf.drawText(ic.x + 2, ic.y, ic.glyph, { fg, bg, bold: true });
-      const label = ic.label.slice(0, 10).padStart(Math.floor((10 + Math.min(10, ic.label.length)) / 2)).padEnd(10);
-      buf.drawText(ic.x, ic.y + 1, label, { fg, bg, bold: selected }, 10);
+      buf.drawText(ic.x + 3, ic.y, ic.glyph, { fg, bg, bold: true });
+      const trimmed = ic.label.slice(0, 12);
+      const label = trimmed.padStart(Math.floor((12 + trimmed.length) / 2)).padEnd(12);
+      buf.drawText(ic.x, ic.y + 1, label, { fg, bg, bold: selected }, 12);
     }
 
     // Windows in Z-order
