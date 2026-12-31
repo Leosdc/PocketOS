@@ -57,7 +57,7 @@ export class SettingsApp implements WindowApp {
       buf.drawText(
         rect.x + 3,
         y,
-        `${active ? "●" : "○"} ${t.name.padEnd(18)} — ${t.description}`,
+        `${active ? "[*]" : "[ ]"} ${t.name.padEnd(18)} - ${t.description}`,
         { fg, bg, bold: active },
         rect.w - 6,
       );

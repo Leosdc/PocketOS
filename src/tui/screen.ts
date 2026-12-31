@@ -10,6 +10,7 @@ export class TerminalScreen {
   private listeners = new Set<EventHandler>();
   private resizeListeners = new Set<ResizeHandler>();
   private lastClick = { time: 0, x: -1, y: -1, button: "" };
+  private pendingEscape = "";
 
   private readonly onStdinDataBound: (chunk: Buffer | string) => void;
   private readonly onStdoutResizeBound: () => void;
@@ -42,8 +43,8 @@ export class TerminalScreen {
     process.stdin.on("data", this.onStdinDataBound);
     process.stdout.on("resize", this.onStdoutResizeBound);
 
-    // Enter alternate screen, hide cursor, enable SGR any-event mouse tracking
-    process.stdout.write("\x1b[?1049h\x1b[?25l\x1b[?1003h\x1b[?1006h\x1b[2J");
+    // Enter alternate screen, disable auto-wrap (?7l), hide cursor, enable SGR any-event mouse tracking
+    process.stdout.write("\x1b[?1049h\x1b[?7l\x1b[?25l\x1b[?1003h\x1b[?1006h\x1b[2J");
     this.buffer.invalidate();
   }
 
@@ -63,8 +64,8 @@ export class TerminalScreen {
     }
     process.stdin.pause();
 
-    // Disable mouse tracking, show cursor, reset attributes, leave alternate screen
-    process.stdout.write("\x1b[?1003l\x1b[?1006l\x1b[?25h\x1b[0m\x1b[?1049l");
+    // Disable mouse tracking, re-enable auto-wrap (?7h), show cursor, reset attributes, leave alternate screen
+    process.stdout.write("\x1b[?1003l\x1b[?1006l\x1b[?7h\x1b[?25h\x1b[0m\x1b[?1049l");
   }
 
   public onEvent(handler: EventHandler): () => void {
@@ -95,7 +96,17 @@ export class TerminalScreen {
   }
 
   private handleData(chunk: Buffer | string): void {
-    const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    let text = this.pendingEscape + (typeof chunk === "string" ? chunk : chunk.toString("utf8"));
+    this.pendingEscape = "";
+
+    // Buffer incomplete trailing CSI/SGR mouse escape sequence across stdin chunks
+    const incompleteTail = text.match(/\x1b\[<?[0-9;]*$/);
+    if (incompleteTail && incompleteTail.index !== undefined) {
+      this.pendingEscape = incompleteTail[0];
+      text = text.slice(0, incompleteTail.index);
+    }
+
+    if (!text) return;
     const events = parseInputChunk(text);
     for (const ev of events) {
       this.dispatch(ev);

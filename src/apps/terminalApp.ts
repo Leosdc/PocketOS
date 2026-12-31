@@ -35,6 +35,8 @@ export class TerminalApp implements WindowApp {
       onOpenEditor: (filePath) => actions.openEditor(filePath),
       onOpenFiles: (dirPath) => actions.openFiles(dirPath),
       onOpenSysMon: () => actions.openSysMon(),
+      onReboot: () => actions.rebootToBios(),
+      onShutdown: () => actions.shutdown(),
     });
     if (initialCwd && kernel.vfs.exists(initialCwd)) {
       this.shell.cwd = initialCwd;
@@ -108,6 +110,11 @@ export class TerminalApp implements WindowApp {
       if (this.lines.length > 400) {
         this.lines = this.lines.slice(-400);
       }
+      return;
+    }
+
+    if (ev.name === "tab") {
+      this.inputBuffer = this.shell.autocomplete(this.inputBuffer);
       return;
     }
 
