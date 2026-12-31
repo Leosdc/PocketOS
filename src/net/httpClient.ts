@@ -9,11 +9,18 @@ export interface HttpResponseData {
   truncated: boolean;
 }
 
+export interface BinaryResponseData {
+  url: string;
+  status: number;
+  contentType: string;
+  data: Buffer;
+}
+
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB fail-safe limit
+const MAX_IMAGE_BYTES = 1_500_000; // 1.5 MB per image
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 export function sanitizeTerminalText(text: string): string {
-  // Strip ANSI escape sequences and dangerous control chars (keep \n and \t)
   return text
     .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "")
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
@@ -38,15 +45,63 @@ export function normalizeUserUrl(rawInput: string): string {
     return parsed.toString();
   }
 
-  // Domain-like input (no spaces and has a dot or is localhost)
   if (!/\s/.test(input) && (input.includes(".") || input.startsWith("localhost"))) {
     const candidate = `https://${input}`;
     const parsed = new URL(candidate);
     return parsed.toString();
   }
 
-  // Treat as web search via DuckDuckGo Lite
   return `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(input)}`;
+}
+
+export function detectCharset(contentType: string, rawBytes: Buffer): string {
+  const headerMatch = contentType.match(/charset\s*=\s*["']?([a-zA-Z0-9._-]+)["']?/i);
+  if (headerMatch?.[1]) return headerMatch[1].toLowerCase();
+
+  // Sniff first 2048 bytes as latin1 for <meta charset="..."> or content="...charset=..."
+  const head = rawBytes.subarray(0, 2048).toString("latin1");
+  const metaMatch = head.match(/charset\s*=\s*["']?([a-zA-Z0-9._-]+)["']?/i);
+  if (metaMatch?.[1]) return metaMatch[1].toLowerCase();
+
+  return "utf-8";
+}
+
+export function decodeResponseBytes(rawBytes: Buffer, contentType: string): string {
+  const charset = detectCharset(contentType, rawBytes);
+  try {
+    const normalized = charset === "latin1" || charset === "iso-8859-1" ? "windows-1252" : charset;
+    return new TextDecoder(normalized, { fatal: false }).decode(rawBytes);
+  } catch {
+    return new TextDecoder("utf-8", { fatal: false }).decode(rawBytes);
+  }
+}
+
+async function readStreamLimited(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): Promise<{ buffer: Buffer; truncated: boolean }> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let truncated = false;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+
+    if (total + value.byteLength > maxBytes) {
+      const remaining = Math.max(0, maxBytes - total);
+      if (remaining > 0) chunks.push(value.subarray(0, remaining));
+      truncated = true;
+      await reader.cancel().catch(() => undefined);
+      break;
+    }
+    chunks.push(value);
+    total += value.byteLength;
+  }
+
+  return { buffer: Buffer.concat(chunks), truncated };
 }
 
 export async function fetchUrl(
@@ -76,40 +131,57 @@ export async function fetchUrl(
     headers[key.toLowerCase()] = value;
   });
 
+  const contentType = headers["content-type"] ?? "text/plain";
   let body = "";
   let truncated = false;
 
   if ((options.method ?? "GET") !== "HEAD" && response.body) {
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder("utf-8", { fatal: false });
-    let totalBytes = 0;
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        totalBytes += value.byteLength;
-        if (totalBytes > MAX_BODY_BYTES) {
-          truncated = true;
-          const allowed = value.subarray(0, Math.max(0, value.byteLength - (totalBytes - MAX_BODY_BYTES)));
-          body += decoder.decode(allowed, { stream: false });
-          await reader.cancel().catch(() => undefined);
-          break;
-        }
-        body += decoder.decode(value, { stream: true });
-      }
-    }
-    if (!truncated) body += decoder.decode();
+    const result = await readStreamLimited(response.body, MAX_BODY_BYTES);
+    truncated = result.truncated;
+    body = decodeResponseBytes(result.buffer, contentType);
   }
 
   return {
     url: response.url || url,
     status: response.status,
     statusText: response.statusText,
-    contentType: headers["content-type"] ?? "text/plain",
+    contentType,
     headers,
     body,
     elapsedMs: Date.now() - startedAt,
     truncated,
+  };
+}
+
+export async function fetchBinary(
+  rawUrl: string,
+  timeoutMs = 7000,
+): Promise<BinaryResponseData> {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Protocolo bloqueado: ${parsed.protocol}`);
+  }
+
+  const response = await fetch(parsed.toString(), {
+    method: "GET",
+    redirect: "follow",
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: {
+      "User-Agent": "PocketBrave/1.0 (PocketOS Debian; Terminal; Shields-ON)",
+      Accept: "image/png,image/jpeg,image/*;q=0.8",
+    },
+  });
+
+  if (!response.ok || !response.body) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+
+  const contentType = response.headers.get("content-type") ?? "";
+  const { buffer } = await readStreamLimited(response.body, MAX_IMAGE_BYTES);
+  return {
+    url: response.url || rawUrl,
+    status: response.status,
+    contentType,
+    data: buffer,
   };
 }
