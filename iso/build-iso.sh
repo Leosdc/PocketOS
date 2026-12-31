@@ -88,7 +88,7 @@ chroot "${CHROOT_DIR}" /bin/bash -c "
 echo "[3/6] Embedding PocketOS application and bilingual disk installer..."
 mkdir -p "${CHROOT_DIR}/opt/pocketos"
 cp -r /workspace/dist /workspace/package.json /workspace/package-lock.json /workspace/node_modules "${CHROOT_DIR}/opt/pocketos/"
-cp /workspace/iso/pocketos-install.sh "${CHROOT_DIR}/usr/local/bin/pocketos-install"
+tr -d '\r' < /workspace/iso/pocketos-install.sh > "${CHROOT_DIR}/usr/local/bin/pocketos-install"
 chmod +x "${CHROOT_DIR}/usr/local/bin/pocketos-install"
 
 # Launcher wrapper reading kernel cmdline or /etc/default/pocketos

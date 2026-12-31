@@ -18,4 +18,4 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace
-ENTRYPOINT ["/bin/bash", "/workspace/iso/build-iso.sh"]
+ENTRYPOINT ["/bin/bash", "-c", "tr -d '\\r' < /workspace/iso/build-iso.sh > /tmp/build-iso.sh && exec /bin/bash /tmp/build-iso.sh"]
