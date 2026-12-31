@@ -1,6 +1,7 @@
 import { PocketKernel } from "../kernel/kernel.js";
 import { fetchUrl, sanitizeTerminalText } from "../net/httpClient.js";
 import { DebianShell } from "../shell/shell.js";
+import { posixShellQuote } from "../ssh/sshSession.js";
 import { ThemePalette } from "../themes/themes.js";
 import { FrameBuffer, Rect } from "../tui/buffer.js";
 import { KeyEvent, MouseEvent } from "../tui/input.js";
@@ -14,6 +15,9 @@ interface OutputLine {
 export class TerminalApp implements WindowApp {
   public readonly appType = "terminal";
   private readonly shell: DebianShell;
+  private readonly actions: DesktopActions;
+  private readonly windowIdGetter: () => number;
+  private remoteCwd: string | null = null;
   private lines: OutputLine[] = [];
   private inputBuffer = "";
   private historyIdx = -1;
@@ -25,6 +29,8 @@ export class TerminalApp implements WindowApp {
     windowIdGetter: () => number,
     initialCwd?: string,
   ) {
+    this.actions = actions;
+    this.windowIdGetter = windowIdGetter;
     this.shell = new DebianShell(kernel, {
       onClear: () => {
         this.lines = [];
@@ -36,6 +42,7 @@ export class TerminalApp implements WindowApp {
       onOpenEditor: (filePath) => actions.openEditor(filePath),
       onOpenFiles: (dirPath) => actions.openFiles(dirPath),
       onOpenBrowser: (url) => actions.openBrowser(url),
+      onOpenSsh: (prefill) => actions.openSshConnector(prefill),
       onOpenSysMon: () => actions.openSysMon(),
       onReboot: () => actions.rebootToBios(),
       onShutdown: () => actions.shutdown(),
@@ -46,18 +53,37 @@ export class TerminalApp implements WindowApp {
         void this.runAsyncWget(kernel, url, destPath, actions);
       },
     });
-    if (initialCwd && kernel.vfs.exists(initialCwd)) {
-      this.shell.cwd = initialCwd;
+    const ssh = actions.getSshSession();
+    if (ssh) {
+      this.remoteCwd = initialCwd || ssh.info.homeDir;
+      this.lines.push({
+        text: `[SSH REMOTO] Conectado em ${ssh.label} (${ssh.info.osName}) — Comandos rodam no servidor!`,
+        kind: "info",
+      });
+    } else {
+      if (initialCwd && kernel.vfs.exists(initialCwd)) {
+        this.shell.cwd = initialCwd;
+      }
+      this.lines.push({
+        text: `PocketOS 12 (Debian Mini) — ${kernel.config.hostname} | Digite 'help', 'ssh user@host' ou 'neofetch'`,
+        kind: "info",
+      });
     }
+  }
 
-    this.lines.push({
-      text: `PocketOS 12 (Debian Mini) — ${kernel.config.hostname} | Digite 'help' ou 'neofetch'`,
-      kind: "info",
-    });
+  private getActivePrompt(): string {
+    const ssh = this.actions.getSshSession();
+    if (ssh) {
+      const cwd = this.remoteCwd || ssh.info.homeDir;
+      return `[SSH] ${ssh.username}@${ssh.info.hostname}:${cwd}$`;
+    }
+    return this.shell.getPrompt();
   }
 
   public getTitle(): string {
-    return `Terminal — ${this.shell.cwd}`;
+    const ssh = this.actions.getSshSession();
+    if (ssh) return `[SSH] Terminal - ${this.remoteCwd || ssh.info.homeDir}`;
+    return `Terminal - ${this.shell.cwd}`;
   }
 
   private pushOutput(text: string, kind: OutputLine["kind"]): void {
@@ -122,7 +148,7 @@ export class TerminalApp implements WindowApp {
       }
     }
 
-    const promptLine = `${this.shell.getPrompt()} ${this.inputBuffer}${focused ? "█" : ""}`;
+    const promptLine = `${this.getActivePrompt()} ${this.inputBuffer}${focused ? "█" : ""}`;
     for (const w of wrapText(promptLine, innerW)) {
       display.push({ text: w, kind: "prompt" });
     }
@@ -148,13 +174,69 @@ export class TerminalApp implements WindowApp {
     }
   }
 
+  private async executeRemoteCommand(cmd: string): Promise<void> {
+    const ssh = this.actions.getSshSession();
+    if (!ssh) return;
+    const trimmed = cmd.trim();
+    if (!trimmed) return;
+
+    if (trimmed === "clear") {
+      this.lines = [];
+      this.scrollOffset = 0;
+      this.actions.requestRender();
+      return;
+    }
+    if (trimmed === "exit") {
+      this.actions.closeWindow(this.windowIdGetter());
+      return;
+    }
+    const cwd = this.remoteCwd || ssh.info.homeDir;
+    if (trimmed.startsWith("nano ") || trimmed.startsWith("edit ")) {
+      const target = trimmed.split(/\s+/)[1] ?? "untitled.txt";
+      const full = target.startsWith("/") ? target : `${cwd.replace(/\/+$/, "")}/${target}`;
+      this.actions.openEditor(full);
+      return;
+    }
+    if (trimmed === "files") {
+      this.actions.openFiles(cwd);
+      return;
+    }
+
+    try {
+      if (trimmed === "cd" || trimmed.startsWith("cd ")) {
+        const arg = trimmed === "cd" ? ssh.info.homeDir : trimmed.slice(3).trim();
+        const res = await ssh.exec(`cd ${posixShellQuote(cwd)} && cd ${posixShellQuote(arg)} && pwd`);
+        if (res.code === 0 && res.stdout.trim()) {
+          this.remoteCwd = res.stdout.trim();
+        } else if (res.stderr) {
+          this.pushOutput(res.stderr, "error");
+        }
+      } else {
+        const res = await ssh.exec(`cd ${posixShellQuote(cwd)} && ${trimmed}`);
+        if (res.stdout) this.pushOutput(res.stdout, "normal");
+        if (res.stderr) this.pushOutput(res.stderr, "error");
+      }
+    } catch (err) {
+      this.pushOutput(`ssh exec erro: ${(err as Error).message}`, "error");
+    }
+    this.actions.requestRender();
+  }
+
   public onKey(ev: KeyEvent): void {
     if (ev.name === "enter") {
       const cmd = this.inputBuffer;
-      this.lines.push({ text: `${this.shell.getPrompt()} ${cmd}`, kind: "prompt" });
+      this.lines.push({ text: `${this.getActivePrompt()} ${cmd}`, kind: "prompt" });
       this.inputBuffer = "";
       this.historyIdx = -1;
       this.scrollOffset = 0;
+
+      if (this.actions.getSshSession()) {
+        if (cmd.trim() && this.shell.history[this.shell.history.length - 1] !== cmd.trim()) {
+          this.shell.history.push(cmd.trim());
+        }
+        void this.executeRemoteCommand(cmd);
+        return;
+      }
 
       const res = this.shell.execute(cmd);
       if (res.output) {

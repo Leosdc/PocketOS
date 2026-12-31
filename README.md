@@ -9,7 +9,8 @@ Um mini sistema operacional estilo **Debian Linux** 100% standalone que roda dir
 - **Window Manager Completo**: janelas empilháveis com Z-index, minimizar (`_`), maximizar (`□`), fechar (`×`), barra de tarefas com CPU/RAM/relógio e Menu Iniciar.
 - **PocketKernel Standalone + VFS Persistente**: filesystem Linux FHS (`/`, `/etc`, `/home/<user>/Desktop`, `/Documents`, `/Projects`, `/var/log`) salvo automaticamente em `.pocketos/disk.json`, tabela de processos com controle de OOM e gerenciador de pacotes `apt`.
 - **5 Temas TrueColor 24-bit**: *Debian Classic*, *Catppuccin Mocha*, *Dracula*, *Nord Polar* e *Matrix CRT*.
-- **Apps Nativos em Janelas**: **Terminal** (shell Debian com `sudo`, pipes `|` e `>`/`>>`), **PocketBrave** (navegador web usando a internet real do PC com **Brave Shields** e links clicáveis), **Arquivos (Files)**, **Editor (Nano)**, **Monitor de Sistema (SysMon)** e **Configurações (Settings)**.
+- **SSH Remote Desktop (GUI via SSH/SFTP)**: conecte em qualquer servidor Linux via senha ou chave privada (`~/.ssh`) e transforme o PocketOS na interface gráfica remota do servidor — Desktop com as pastas reais do servidor, **Arquivos** com **`Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `F2`**, **Editor** salvando direto via SFTP (`Ctrl+S`), **SysMon** com RAM/CPU/processos reais e **Terminal** executando no servidor!
+- **Apps Nativos em Janelas**: **SSH Conector**, **Arquivos (Files)**, **Terminal**, **PocketBrave** (navegador web com imagens TrueColor 24-bit e **Brave Shields**), **Editor (Nano)**, **Monitor de Sistema (SysMon)** e **Configurações (Settings)**.
 
 ## Como Executar
 Pré-requisito: **Node.js >= 22** em um terminal com suporte a VT100/TrueColor (Windows Terminal / PowerShell 7 / VS Code Terminal).
@@ -38,6 +39,8 @@ npm run dev
 | `apt list`, `apt install cowsay`, `apt install tree` | Instala pacotes extras do PocketOS |
 | `nano <arquivo>` | Abre o arquivo na janela do **Editor** (`Ctrl+S` salva) |
 | `brave [url]`, `curl [-I] <url>`, `wget <url>` | Navegador **PocketBrave** e downloads reais usando a internet do PC |
+| `ssh [user@host] [-p porta]` | Abre o **SSH Conector** para controlar um servidor Linux com GUI |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `F2` | Copiar, recortar, colar e renomear em **Arquivos** (local ou SSH) e linhas no **Editor** |
 
 ## Validação & Testes
 ```powershell

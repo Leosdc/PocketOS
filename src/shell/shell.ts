@@ -9,6 +9,7 @@ export interface ShellHooks {
   onOpenEditor?: (filePath: string) => void;
   onOpenFiles?: (dirPath: string) => void;
   onOpenBrowser?: (url?: string) => void;
+  onOpenSsh?: (prefill?: { host?: string; username?: string; port?: number }) => void;
   onOpenSysMon?: () => void;
   onReboot?: () => void;
   onShutdown?: () => void;
@@ -34,7 +35,7 @@ const KNOWN_COMMANDS = [
   "id", "ifconfig", "ip", "kill", "ll", "ls", "lsblk", "lscpu", "man",
   "md5sum", "mkdir", "mv", "nano", "neofetch", "ping", "poweroff", "printenv",
   "ps", "pwd", "reboot", "rm", "rmdir", "sed", "seq", "sh", "sha256sum",
-  "shutdown", "sort", "stat", "su", "sudo", "sysmon", "tail", "top", "touch",
+  "shutdown", "sort", "ssh", "stat", "su", "sudo", "sysmon", "tail", "top", "touch",
   "tree", "true", "uname", "uniq", "unset", "uptime", "wc", "wget", "which", "whoami",
 ];
 
@@ -510,6 +511,22 @@ export class DebianShell {
         case "browser":
           this.hooks.onOpenBrowser?.(args[0]);
           return { output: `Abrindo PocketBrave${args[0] ? ` em ${args[0]}` : ""}...`, exitCode: 0 };
+        case "ssh": {
+          let port = 22;
+          const pIdx = args.indexOf("-p");
+          if (pIdx !== -1 && args[pIdx + 1]) {
+            port = Number.parseInt(args[pIdx + 1]!, 10) || 22;
+          }
+          const target = args.find((a, idx) => !a.startsWith("-") && idx !== pIdx + 1) ?? "";
+          const [userOrHost, hostPart] = target.includes("@") ? target.split("@") : ["", target];
+          const prefill = {
+            username: hostPart ? userOrHost : undefined,
+            host: hostPart || userOrHost || undefined,
+            port,
+          };
+          this.hooks.onOpenSsh?.(prefill);
+          return { output: `Abrindo SSH Conector${prefill.host ? ` (${prefill.host})` : ""}...`, exitCode: 0 };
+        }
         case "curl": {
           const headOnly = args.includes("-I") || args.includes("--head");
           const urlArg = args.find((a) => !a.startsWith("-"));
@@ -585,7 +602,7 @@ export class DebianShell {
       "  Admin    : sudo, su, id, chmod, chown, env, export, which, reboot, poweroff",
       "  Arquivos : ls, ll, cd, pwd, cat, mkdir, rmdir, touch, rm, cp, mv, stat, find, tree",
       "  Disco/HW : df, du, free, lscpu, lsblk, uname, uptime, ps, top, kill, dmesg",
-      "  Rede     : brave [url], curl [-I] <url>, wget <url>, ip, ifconfig, ping",
+      "  Rede     : ssh [user@host], brave [url], curl [-I] <url>, wget <url>, ip, ping",
       "  Texto    : echo, grep, head, tail, wc, sort, uniq, sed, diff, base64, md5sum, sha256sum",
       "  Scripts  : bash <arq.sh>, ./script.sh, nano <arq>, cal, seq, man <cmd>",
       "  Pacotes  : apt list | update | upgrade | search | show | install | remove",

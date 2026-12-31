@@ -2,14 +2,16 @@ import { BrowserApp } from "../apps/browserApp.js";
 import { EditorApp } from "../apps/editorApp.js";
 import { FilesApp } from "../apps/filesApp.js";
 import { SettingsApp } from "../apps/settingsApp.js";
+import { SshConnectorApp } from "../apps/sshApp.js";
 import { SystemMonitorApp } from "../apps/sysmonApp.js";
 import { TerminalApp } from "../apps/terminalApp.js";
 import { PocketKernel } from "../kernel/kernel.js";
+import { SshSession } from "../ssh/sshSession.js";
 import { getTheme, ThemeId, ThemePalette } from "../themes/themes.js";
 import { FrameBuffer, Rect } from "../tui/buffer.js";
 import { InputEvent, KeyEvent, MouseEvent } from "../tui/input.js";
 import { TerminalScreen } from "../tui/screen.js";
-import { DesktopActions, DesktopIcon, WindowApp, WindowInstance } from "./types.js";
+import { DesktopActions, DesktopIcon, FileClipboardItem, WindowApp, WindowInstance } from "./types.js";
 
 export type SessionExitReason = "shutdown" | "reboot";
 
@@ -27,6 +29,8 @@ export class WindowManager {
   private nextWinId = 1;
   private icons: DesktopIcon[] = [];
   private selectedIconId: string | null = null;
+  private sshSession: SshSession | null = null;
+  private fileClipboard: FileClipboardItem | null = null;
 
   private mouseX = 10;
   private mouseY = 5;
@@ -58,6 +62,7 @@ export class WindowManager {
       openFiles: (dirPath) => this.openFiles(dirPath),
       openEditor: (filePath) => this.openEditor(filePath),
       openBrowser: (url) => this.openBrowser(url),
+      openSshConnector: (prefill) => this.openSshConnector(prefill),
       openSysMon: () => this.openSysMon(),
       openSettings: () => this.openSettings(),
       setTheme: (themeId) => this.setTheme(themeId),
@@ -66,6 +71,12 @@ export class WindowManager {
       closeWindow: (id) => this.closeWindow(id),
       refreshDesktopIcons: () => this.rebuildIcons(),
       requestRender: () => this.scheduleRender(),
+      getSshSession: () => (this.sshSession && this.sshSession.isConnected ? this.sshSession : null),
+      setSshSession: (session) => this.applySshSession(session),
+      getFileClipboard: () => this.fileClipboard,
+      setFileClipboard: (item) => {
+        this.fileClipboard = item;
+      },
     };
 
     this.rebuildIcons();
@@ -99,6 +110,8 @@ export class WindowManager {
       clearTimeout(this.renderTimer);
       this.renderTimer = null;
     }
+    this.sshSession?.disconnect();
+    this.sshSession = null;
     this.unsubEvent?.();
     this.unsubResize?.();
     this.resolveExit?.(reason);
@@ -126,15 +139,59 @@ export class WindowManager {
     this.render();
   }
 
+  private applySshSession(session: SshSession | null): void {
+    if (this.sshSession && this.sshSession !== session) {
+      this.sshSession.disconnect();
+    }
+    this.sshSession = session;
+    this.fileClipboard = null;
+    if (session) {
+      this.showToast(`SSH Conectado: ${session.label} — Desktop agora e remoto!`);
+    } else {
+      this.showToast("SSH Desconectado — Voltando ao Desktop Local");
+    }
+    this.rebuildIcons();
+    this.scheduleRender();
+  }
+
   private rebuildIcons(): void {
     const prevPos = new Map(this.icons.map((ic) => [ic.id, { x: ic.x, y: ic.y }]));
     const next: DesktopIcon[] = [
-      { id: "app:terminal", label: "Terminal", glyph: "[ >_ ]", kind: "app", target: "terminal", x: 3, y: 2 },
-      { id: "app:browser", label: "PocketBrave", glyph: "[WEB ]", kind: "app", target: "browser", x: 3, y: 6 },
-      { id: "app:files", label: "Arquivos", glyph: "[DIR ]", kind: "app", target: "files", x: 3, y: 10 },
-      { id: "app:sysmon", label: "SysMon", glyph: "[CPU ]", kind: "app", target: "sysmon", x: 3, y: 14 },
-      { id: "app:settings", label: "Config", glyph: "[CFG ]", kind: "app", target: "settings", x: 3, y: 18 },
+      { id: "app:ssh", label: "SSH Remoto", glyph: "[SSH ]", kind: "app", target: "ssh", x: 3, y: 2 },
+      { id: "app:files", label: "Arquivos", glyph: "[DIR ]", kind: "app", target: "files", x: 3, y: 6 },
+      { id: "app:terminal", label: "Terminal", glyph: "[ >_ ]", kind: "app", target: "terminal", x: 3, y: 10 },
+      { id: "app:browser", label: "PocketBrave", glyph: "[WEB ]", kind: "app", target: "browser", x: 3, y: 14 },
+      { id: "app:sysmon", label: "SysMon", glyph: "[CPU ]", kind: "app", target: "sysmon", x: 3, y: 18 },
+      { id: "app:settings", label: "Config", glyph: "[CFG ]", kind: "app", target: "settings", x: 3, y: 22 },
     ];
+
+    if (this.sshSession && this.sshSession.isConnected) {
+      const active = this.sshSession;
+      this.icons = next;
+      void active
+        .listDir(active.info.homeDir)
+        .then((remoteEntries) => {
+          if (this.sshSession !== active) return;
+          const populated = [...next];
+          remoteEntries.slice(0, 10).forEach((entry, idx) => {
+            const col = idx < 5 ? 16 : 29;
+            const row = idx % 5;
+            populated.push({
+              id: `ssh:${entry.fullPath}`,
+              label: entry.name.slice(0, 12),
+              glyph: entry.type === "dir" ? "[DIR ]" : "[ARQ ]",
+              kind: entry.type,
+              target: entry.fullPath,
+              x: col,
+              y: 2 + row * 4,
+            });
+          });
+          this.icons = populated;
+          this.scheduleRender();
+        })
+        .catch(() => undefined);
+      return;
+    }
 
     const desktopDir = `${this.kernel.homeDir}/Desktop`;
     let row = 0;
@@ -227,8 +284,8 @@ export class WindowManager {
   }
 
   private openEditor(filePath: string): void {
-    const app = new EditorApp(this.kernel, filePath);
-    this.spawnWindow(app, "nano", 16, 66, 20);
+    const app = new EditorApp(this.kernel, this.actions, filePath);
+    this.spawnWindow(app, "nano", 16, 70, 22);
   }
 
   private openBrowser(url?: string): void {
@@ -236,8 +293,13 @@ export class WindowManager {
     this.spawnWindow(app, "pocket-brave", 42, 82, 24);
   }
 
+  private openSshConnector(prefill?: { host?: string; username?: string; port?: number }): void {
+    const app = new SshConnectorApp(this.actions, prefill);
+    this.spawnWindow(app, "ssh-gui", 18, 66, 19);
+  }
+
   private openSysMon(): void {
-    const app = new SystemMonitorApp(this.kernel);
+    const app = new SystemMonitorApp(this.kernel, this.actions);
     this.spawnWindow(app, "sysmon", 20, 64, 18);
   }
 
@@ -290,9 +352,10 @@ export class WindowManager {
 
   private getStartMenuItems(): StartMenuItem[] {
     return [
+      { label: "> SSH Conector (Remoto)", action: () => this.openSshConnector() },
+      { label: "> Arquivos (Files)", action: () => this.openFiles() },
       { label: "> Terminal (Ctrl+Alt+T)", action: () => this.openTerminal() },
       { label: "> PocketBrave (Web)", action: () => this.openBrowser() },
-      { label: "> Arquivos (Files)", action: () => this.openFiles() },
       { label: "> Monitor de Sistema", action: () => this.openSysMon() },
       { label: "> Configuracoes / Temas", action: () => this.openSettings() },
       { label: "* Reiniciar para BIOS", action: () => this.finish("reboot") },
@@ -502,7 +565,8 @@ export class WindowManager {
 
   private activateIcon(ic: DesktopIcon): void {
     if (ic.kind === "app") {
-      if (ic.target === "terminal") this.openTerminal();
+      if (ic.target === "ssh") this.openSshConnector();
+      else if (ic.target === "terminal") this.openTerminal();
       else if (ic.target === "browser") this.openBrowser();
       else if (ic.target === "files") this.openFiles();
       else if (ic.target === "sysmon") this.openSysMon();
@@ -523,12 +587,16 @@ export class WindowManager {
     buf.setClip(null);
     buf.clear(t.desktopPatternFg, t.desktopBg, "·");
 
-    // Subtle watermark top-right
-    const wmText = `PocketOS 12 • ${this.kernel.config.hostname}`;
+    // Subtle watermark top-right (shows SSH remote host when connected)
+    const ssh = this.actions.getSshSession();
+    const wmText = ssh
+      ? `[SSH REMOTO: ${ssh.label} | ${ssh.info.osName}]`
+      : `PocketOS 12 • ${this.kernel.config.hostname}`;
     buf.drawText(Math.max(1, w - wmText.length - 2), 1, wmText, {
-      fg: t.mutedFg,
+      fg: ssh ? t.success : t.mutedFg,
       bg: t.desktopBg,
-      dim: true,
+      bold: Boolean(ssh),
+      dim: !ssh,
     });
 
     // Desktop icons
@@ -640,12 +708,17 @@ export class WindowManager {
       tx += label.length + 1;
     }
 
-    // System tray (CPU, RAM, Clock)
-    const stats = this.kernel.getStats();
+    // System tray (SSH badge, CPU, RAM, Clock)
+    const ssh = this.actions.getSshSession();
     const clock = new Date().toTimeString().slice(0, 5);
-    const tray = ` CPU:${Math.round(stats.avgCpuPct)}%  RAM:${stats.ramUsedMB}/${stats.ramTotalMB}M  ${clock} `;
+    const tray = ssh
+      ? ` [SSH:${ssh.info.hostname.slice(0, 12)}] RAM:${ssh.info.ramUsedMB}/${ssh.info.ramTotalMB}M ${clock} `
+      : (() => {
+          const stats = this.kernel.getStats();
+          return ` CPU:${Math.round(stats.avgCpuPct)}%  RAM:${stats.ramUsedMB}/${stats.ramTotalMB}M  ${clock} `;
+        })();
     buf.drawText(Math.max(tx, w - tray.length), y, tray, {
-      fg: t.taskbarFg,
+      fg: ssh ? t.success : t.taskbarFg,
       bg: t.taskbarBg,
       bold: true,
     });

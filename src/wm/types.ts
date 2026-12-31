@@ -1,3 +1,4 @@
+import { SshSession } from "../ssh/sshSession.js";
 import { ThemeId, ThemePalette } from "../themes/themes.js";
 import { FrameBuffer, Rect } from "../tui/buffer.js";
 import { KeyEvent, MouseEvent } from "../tui/input.js";
@@ -34,11 +35,19 @@ export interface DesktopIcon {
   y: number;
 }
 
+export interface FileClipboardItem {
+  mode: "copy" | "cut";
+  path: string;
+  name: string;
+  isRemote: boolean;
+}
+
 export interface DesktopActions {
   openTerminal(cwd?: string): void;
   openFiles(dirPath?: string): void;
   openEditor(filePath: string): void;
   openBrowser(url?: string): void;
+  openSshConnector(prefill?: { host?: string; username?: string; port?: number }): void;
   openSysMon(): void;
   openSettings(): void;
   setTheme(themeId: ThemeId): void;
@@ -47,4 +56,8 @@ export interface DesktopActions {
   closeWindow(windowId: number): void;
   refreshDesktopIcons(): void;
   requestRender(): void;
+  getSshSession(): SshSession | null;
+  setSshSession(session: SshSession | null): void;
+  getFileClipboard(): FileClipboardItem | null;
+  setFileClipboard(item: FileClipboardItem | null): void;
 }
