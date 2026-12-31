@@ -20,6 +20,19 @@ interface StartMenuItem {
   action: () => void;
 }
 
+type ResizeEdge = "e" | "s" | "se" | "w";
+
+interface ResizeDragState {
+  winId: number;
+  edge: ResizeEdge;
+  startMouseX: number;
+  startMouseY: number;
+  startRect: Rect;
+}
+
+const MIN_WIN_W = 34;
+const MIN_WIN_H = 10;
+
 export class WindowManager {
   private readonly screen: TerminalScreen;
   private readonly kernel: PocketKernel;
@@ -39,6 +52,7 @@ export class WindowManager {
   private toastUntil = Date.now() + 8000;
 
   private dragWindow: { winId: number; offsetX: number; offsetY: number } | null = null;
+  private resizeWindow: ResizeDragState | null = null;
   private dragIcon: { iconId: string; offsetX: number; offsetY: number } | null = null;
 
   private resolveExit: ((reason: SessionExitReason) => void) | null = null;
@@ -427,11 +441,36 @@ export class WindowManager {
 
     if (ev.action === "up") {
       this.dragWindow = null;
+      this.resizeWindow = null;
       this.dragIcon = null;
       return;
     }
 
     if (ev.action === "drag") {
+      if (this.resizeWindow) {
+        const win = this.windows.find((w) => w.id === this.resizeWindow!.winId);
+        if (win && !win.maximized) {
+          const { edge, startMouseX, startMouseY, startRect } = this.resizeWindow;
+          const dx = ev.x - startMouseX;
+          const dy = ev.y - startMouseY;
+          const maxRight = this.screen.width;
+          const maxBottom = Math.max(MIN_WIN_H, this.screen.height - 1);
+
+          if (edge === "e" || edge === "se") {
+            win.w = Math.max(MIN_WIN_W, Math.min(maxRight - win.x, startRect.w + dx));
+          }
+          if (edge === "s" || edge === "se") {
+            win.h = Math.max(MIN_WIN_H, Math.min(maxBottom - win.y, startRect.h + dy));
+          }
+          if (edge === "w") {
+            const rightEdge = startRect.x + startRect.w;
+            const newX = Math.max(0, Math.min(rightEdge - MIN_WIN_W, startRect.x + dx));
+            win.x = newX;
+            win.w = rightEdge - newX;
+          }
+        }
+        return;
+      }
       if (this.dragWindow) {
         const win = this.windows.find((w) => w.id === this.dragWindow!.winId);
         if (win && !win.maximized) {
@@ -528,6 +567,30 @@ export class WindowManager {
         if (ev.y === win.y && ev.action === "doubleclick") {
           this.toggleMaximize(win);
           return;
+        }
+
+        // Window border / corner resize handle (when not maximized)
+        if (!win.maximized && ev.action === "down" && ev.button === "left") {
+          const onRight = ev.x >= win.x + win.w - 2 && ev.x <= win.x + win.w - 1;
+          const onBottom = ev.y === win.y + win.h - 1;
+          const onLeft = ev.x === win.x && ev.y > win.y;
+
+          let edge: ResizeEdge | null = null;
+          if (onRight && onBottom) edge = "se";
+          else if (ev.x === win.x + win.w - 1 && ev.y > win.y) edge = "e";
+          else if (onBottom && ev.x > win.x) edge = "s";
+          else if (onLeft) edge = "w";
+
+          if (edge) {
+            this.resizeWindow = {
+              winId: win.id,
+              edge,
+              startMouseX: ev.x,
+              startMouseY: ev.y,
+              startRect: { x: win.x, y: win.y, w: win.w, h: win.h },
+            };
+            return;
+          }
         }
 
         // Forward to app client area
@@ -656,6 +719,15 @@ export class WindowManager {
     const borderFg = focused ? t.windowBorderActive : t.windowBorderInactive;
     buf.fillRect({ x: win.x, y: win.y, w: win.w, h: win.h }, { fg: t.windowFg, bg: t.windowBg });
     buf.drawBox({ x: win.x, y: win.y, w: win.w, h: win.h }, { fg: borderFg, bg: t.windowBg }, focused);
+
+    // Resize grip indicator on bottom-right corner
+    if (!win.maximized) {
+      buf.setCell(win.x + win.w - 1, win.y + win.h - 1, "╝", {
+        fg: focused ? t.accent : t.mutedFg,
+        bg: t.windowBg,
+        bold: focused,
+      });
+    }
 
     // Titlebar
     const tbBg = focused ? t.titleBarActiveBg : t.titleBarInactiveBg;
