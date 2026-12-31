@@ -4,6 +4,7 @@ import { ThemePalette } from "../themes/themes.js";
 import { FrameBuffer, Rect } from "../tui/buffer.js";
 import { KeyEvent, MouseEvent } from "../tui/input.js";
 import { DesktopActions, WindowApp } from "../wm/types.js";
+import { detectLanguage, highlightLine, styleForToken, SyntaxLang } from "./syntaxHighlight.js";
 
 export class EditorApp implements WindowApp {
   public readonly appType = "editor";
@@ -11,6 +12,7 @@ export class EditorApp implements WindowApp {
   private readonly actions: DesktopActions;
   private readonly filePath: string;
   private readonly isRemote: boolean;
+  private readonly lang: SyntaxLang;
   private lines: string[] = [""];
   private lineClipboard = "";
   private cursorRow = 0;
@@ -23,6 +25,7 @@ export class EditorApp implements WindowApp {
     this.kernel = kernel;
     this.actions = actions;
     this.filePath = filePath;
+    this.lang = detectLanguage(filePath);
     const ssh = actions.getSshSession();
     this.isRemote = Boolean(ssh && ssh.isConnected);
 
@@ -84,8 +87,9 @@ export class EditorApp implements WindowApp {
     buf.drawText(
       rect.x + 41,
       rect.y,
-      `Ln ${this.cursorRow + 1}, Col ${this.cursorCol + 1}`,
+      `[${this.lang.toUpperCase()}] Ln ${this.cursorRow + 1}, Col ${this.cursorCol + 1}`,
       { fg: theme.mutedFg, bg: theme.windowBg },
+      Math.max(1, rect.w - 42),
     );
 
     const bodyH = Math.max(1, rect.h - 2);
@@ -104,7 +108,23 @@ export class EditorApp implements WindowApp {
       }
       const line = this.lines[lineIdx] ?? "";
       buf.drawText(rect.x, y, `${String(lineIdx + 1).padStart(4)} `, { fg: theme.mutedFg, bg: theme.surfaceBg });
-      buf.drawText(rect.x + gutterW, y, line, { fg: theme.windowFg, bg: theme.surfaceBg }, textW);
+
+      // Render line with syntax highlighting
+      const spans = highlightLine(line, this.lang);
+      let col = 0;
+      for (const span of spans) {
+        if (col >= textW) break;
+        const st = styleForToken(span.role, theme);
+        const remaining = textW - col;
+        buf.drawText(
+          rect.x + gutterW + col,
+          y,
+          span.text,
+          { fg: st.fg, bg: theme.surfaceBg, bold: st.bold, dim: st.dim },
+          remaining,
+        );
+        col += span.text.length;
+      }
 
       if (focused && lineIdx === this.cursorRow) {
         const cx = rect.x + gutterW + Math.min(this.cursorCol, textW - 1);
@@ -187,6 +207,21 @@ export class EditorApp implements WindowApp {
       this.cursorCol = 0;
     } else if (ev.name === "end") {
       this.cursorCol = line.length;
+    } else if (ev.name === "pageup") {
+      this.cursorRow = Math.max(0, this.cursorRow - 10);
+      this.cursorCol = Math.min(this.cursorCol, (this.lines[this.cursorRow] ?? "").length);
+    } else if (ev.name === "pagedown") {
+      this.cursorRow = Math.min(this.lines.length - 1, this.cursorRow + 10);
+      this.cursorCol = Math.min(this.cursorCol, (this.lines[this.cursorRow] ?? "").length);
+    } else if (ev.name === "delete") {
+      if (this.cursorCol < line.length) {
+        this.lines[this.cursorRow] = line.slice(0, this.cursorCol) + line.slice(this.cursorCol + 1);
+        this.dirty = true;
+      } else if (this.cursorRow < this.lines.length - 1) {
+        this.lines[this.cursorRow] = line + (this.lines[this.cursorRow + 1] ?? "");
+        this.lines.splice(this.cursorRow + 1, 1);
+        this.dirty = true;
+      }
     } else if (ev.name === "enter") {
       const before = line.slice(0, this.cursorCol);
       const after = line.slice(this.cursorCol);
