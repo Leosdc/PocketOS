@@ -120,6 +120,12 @@ export function parseRemoteSystemOutput(raw: string, fallbackHost: string, fallb
   };
 }
 
+export interface EmbeddedPtyHandle {
+  write(data: string): void;
+  resize(cols: number, rows: number): void;
+  close(): void;
+}
+
 export class SshSession {
   public readonly host: string;
   public readonly port: number;
@@ -345,6 +351,58 @@ export class SshSession {
   public async move(srcPath: string, destPath: string): Promise<void> {
     const res = await this.exec(`mv -- ${posixShellQuote(srcPath)} ${posixShellQuote(destPath)}`);
     if (res.code !== 0) throw new Error(res.stderr.trim() || "Falha ao mover item remoto.");
+  }
+
+  public openEmbeddedPty(
+    command: string,
+    cols: number,
+    rows: number,
+    onData: (chunk: string) => void,
+    onClose: (code: number) => void,
+  ): Promise<EmbeddedPtyHandle> {
+    if (!this.connected) return Promise.reject(new Error("Sessao SSH desconectada."));
+
+    return new Promise<EmbeddedPtyHandle>((resolve, reject) => {
+      this.client.exec(
+        command,
+        { pty: { cols: Math.max(10, cols), rows: Math.max(4, rows), term: "xterm-256color" } },
+        (err, stream) => {
+          if (err) {
+            reject(err);
+            return;
+          }
+          stream.on("data", (chunk: Buffer) => {
+            onData(chunk.toString("utf8"));
+          });
+          stream.on("close", (code: number | null) => {
+            onClose(code ?? 0);
+          });
+          resolve({
+            write: (data: string) => {
+              try {
+                stream.write(data);
+              } catch {
+                // Stream already closed
+              }
+            },
+            resize: (c: number, r: number) => {
+              try {
+                stream.setWindow(Math.max(4, r), Math.max(10, c), 0, 0);
+              } catch {
+                // Ignore resize error on closed stream
+              }
+            },
+            close: () => {
+              try {
+                stream.close();
+              } catch {
+                // Ignore close error
+              }
+            },
+          });
+        },
+      );
+    });
   }
 
   public runInteractivePty(command: string): Promise<number> {

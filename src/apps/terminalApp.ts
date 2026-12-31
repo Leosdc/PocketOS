@@ -1,10 +1,11 @@
 import { PocketKernel } from "../kernel/kernel.js";
 import { fetchUrl, sanitizeTerminalText } from "../net/httpClient.js";
 import { DebianShell } from "../shell/shell.js";
-import { posixShellQuote } from "../ssh/sshSession.js";
+import { EmbeddedPtyHandle, posixShellQuote } from "../ssh/sshSession.js";
 import { ThemePalette } from "../themes/themes.js";
 import { FrameBuffer, Rect } from "../tui/buffer.js";
 import { KeyEvent, MouseEvent } from "../tui/input.js";
+import { VtEmulator } from "../tui/vtEmulator.js";
 import { DesktopActions, WindowApp } from "../wm/types.js";
 
 interface OutputLine {
@@ -18,6 +19,10 @@ export class TerminalApp implements WindowApp {
   private readonly actions: DesktopActions;
   private readonly windowIdGetter: () => number;
   private remoteCwd: string | null = null;
+  private ptyHandle: EmbeddedPtyHandle | null = null;
+  private vt: VtEmulator | null = null;
+  private lastCols = 70;
+  private lastRows = 18;
   private lines: OutputLine[] = [];
   private inputBuffer = "";
   private historyIdx = -1;
@@ -82,6 +87,7 @@ export class TerminalApp implements WindowApp {
 
   public getTitle(): string {
     const ssh = this.actions.getSshSession();
+    if (ssh && this.ptyHandle) return `[SSH PTY] ${this.remoteCwd || ssh.info.homeDir}`;
     if (ssh) return `[SSH] Terminal - ${this.remoteCwd || ssh.info.homeDir}`;
     return `Terminal - ${this.shell.cwd}`;
   }
@@ -136,6 +142,19 @@ export class TerminalApp implements WindowApp {
 
   public render(buf: FrameBuffer, rect: Rect, theme: ThemePalette, focused: boolean): void {
     buf.fillRect(rect, { fg: theme.windowFg, bg: theme.surfaceBg });
+    this.lastCols = Math.max(10, rect.w);
+    this.lastRows = Math.max(4, rect.h);
+
+    // Embedded VT100 PTY mode: renders directly inside this PocketOS window!
+    if (this.ptyHandle && this.vt) {
+      if (this.vt.cols !== this.lastCols || this.vt.rows !== this.lastRows) {
+        this.vt.resize(this.lastCols, this.lastRows);
+        this.ptyHandle.resize(this.lastCols, this.lastRows);
+      }
+      this.vt.renderToBuffer(buf, rect, focused);
+      return;
+    }
+
     const innerW = Math.max(1, rect.w - 2);
     const innerH = Math.max(1, rect.h);
 
@@ -171,6 +190,36 @@ export class TerminalApp implements WindowApp {
         fg = theme.accent;
       }
       buf.drawText(rect.x + 1, rect.y + row, item.text, { fg, bg: theme.surfaceBg, bold }, innerW);
+    }
+  }
+
+  private async startEmbeddedPty(fullRemoteCmd: string): Promise<void> {
+    const ssh = this.actions.getSshSession();
+    if (!ssh) return;
+
+    this.vt = new VtEmulator(this.lastCols, this.lastRows);
+    try {
+      this.ptyHandle = await ssh.openEmbeddedPty(
+        fullRemoteCmd,
+        this.lastCols,
+        this.lastRows,
+        (chunk) => {
+          this.vt?.write(chunk);
+          this.actions.requestRender();
+        },
+        (code) => {
+          this.ptyHandle = null;
+          this.vt = null;
+          this.pushOutput(`[Processo encerrado (codigo ${code})]`, "info");
+          this.actions.requestRender();
+        },
+      );
+      this.actions.requestRender();
+    } catch (err) {
+      this.ptyHandle = null;
+      this.vt = null;
+      this.pushOutput(`Erro ao abrir PTY embutido: ${(err as Error).message}`, "error");
+      this.actions.requestRender();
     }
   }
 
@@ -224,9 +273,7 @@ export class TerminalApp implements WindowApp {
         const fullRemoteCmd = `bash -lic ${posixShellQuote(inner)}`;
 
         if (isExplicitPty || INTERACTIVE_BINS.has(firstToken)) {
-          const code = await this.actions.runRemotePty(fullRemoteCmd);
-          this.pushOutput(`[PTY encerrado com codigo ${code}]`, "info");
-          this.actions.requestRender();
+          await this.startEmbeddedPty(fullRemoteCmd);
           return;
         }
 
@@ -238,10 +285,7 @@ export class TerminalApp implements WindowApp {
             combined.includes("not a tty") ||
             combined.includes("requires a terminal"))
         ) {
-          // Auto-relaunch in full interactive PTY mode!
-          const code = await this.actions.runRemotePty(fullRemoteCmd);
-          this.pushOutput(`[PTY encerrado com codigo ${code}]`, "info");
-          this.actions.requestRender();
+          await this.startEmbeddedPty(fullRemoteCmd);
           return;
         }
 
@@ -267,6 +311,13 @@ export class TerminalApp implements WindowApp {
   }
 
   public onKey(ev: KeyEvent): void {
+    // Forward all keystrokes directly into the embedded remote PTY!
+    if (this.ptyHandle) {
+      const payload = ev.name === "enter" ? "\r" : ev.name === "backspace" ? "\x7f" : ev.raw;
+      if (payload) this.ptyHandle.write(payload);
+      return;
+    }
+
     if (ev.name === "enter") {
       const cmd = this.inputBuffer;
       this.lines.push({ text: `${this.getActivePrompt()} ${cmd}`, kind: "prompt" });
