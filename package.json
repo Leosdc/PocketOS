@@ -1,6 +1,6 @@
 {
   "name": "pocketos",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Mini sistema operacional estilo Debian com compositor gráfico TUI, mouse interativo, janelas e PocketKernel standalone rodando dentro do terminal.",
   "type": "module",
   "main": "dist/index.js",

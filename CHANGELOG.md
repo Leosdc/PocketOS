@@ -2,7 +2,16 @@
 
 Todas as mudanças notáveis do **PocketOS** serão documentadas neste arquivo.
 
-## [Unreleased / Dev]
+## [v1.0.0] - 2026-12-31
+
+### Destaques da Release Inicial Open-Source
+- **Compositor TUI TrueColor 24-bit & Mouse Interativo (SGR `?1003h` + `?1006h`)**: janelas flutuantes arrastáveis e redimensionáveis (`╝`), Z-index, barra de tarefas, Menu Iniciar, ícones no Desktop, Synchronized Output (`?2026h/l`) e 8 temas (incluindo **3 temas OLED 100% `#000000`**).
+- **BIOS Interativa & Boot `systemd`**: alocação de RAM, núcleos de CPU, idioma (`pt-BR` / `en-US`) e tema ao vivo.
+- **SSH & SFTP Remote Desktop**: GUI remota via `ssh2` com Desktop alimentado pelo servidor remoto, **Gerenciador SFTP de 2 painéis (Local ⇄ Remoto)**, **Arquivos** com `Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`F2`, **Editor** com Syntax Highlighting + salvamento SFTP (`Ctrl+S`), **SysMon** remoto e **Emulador VT100/TrueColor embutido** para rodar `tmux`/`htop`/`vim`/`agyio` dentro da janela.
+- **PocketBrave**: navegador web nativo usando a internet do PC com motor **Chromium/Edge Headless via CDP + Hybrid Text Overlay (estilo Browsh)** e **Brave Shields** bloqueando trackers/ads.
+- **PocketStore (APT GUI)** + **Builder `.ISO` Debian 12 Bootável Híbrida (UEFI + Legacy BIOS)** com menu GRUB bilíngue e instalador de disco (`npm run build:iso`).
+
+### Detalhamento Técnico (`dev`)
 
 ### Adicionado (`feat/iso-builder-and-i18n`)
 - **Internacionalização completa (`pt-BR` e `en-US`)** na BIOS, Desktop, Menu Iniciar, Configurações (troca ao vivo) e detecção automática via `POCKETOS_LANG` / `/proc/cmdline` (`pocketos.lang=...`).
