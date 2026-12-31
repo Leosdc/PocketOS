@@ -4,6 +4,11 @@ Todas as mudanças notáveis do **PocketOS** serão documentadas neste arquivo.
 
 ## [Unreleased / Dev]
 
+### Adicionado (`feat/iso-builder-and-i18n`)
+- **Internacionalização completa (`pt-BR` e `en-US`)** na BIOS, Desktop, Menu Iniciar, Configurações (troca ao vivo) e detecção automática via `POCKETOS_LANG` / `/proc/cmdline` (`pocketos.lang=...`).
+- **Pipeline de Build da `.ISO` Bootável Híbrida (UEFI + Legacy BIOS)** em `iso/` (`Dockerfile`, `build-iso.sh`, `pocketos-install.sh`) e `scripts/build-iso.ps1` (`npm run build:iso`) empacotando Debian 12 + Node 22 + Chromium + Wi-Fi/SSH + PocketOS + Instalador de Disco bilíngue.
+- **Hybrid Text Overlay (estilo Browsh)** no **PocketBrave** renderizando texto nítido por cima do screenshot TrueColor 24-bit do Chromium CDP.
+
 ### Adicionado (`feat/ssh-remote-desktop`)
 - **SSH Remote Desktop (GUI via SSH/SFTP)** usando `ssh2`: aplicativo **SSH Conector** (`[SSH ]` no Desktop / Menu Iniciar / `ssh user@host` no Terminal) com autenticação por senha (mascarada e nunca salva em disco) ou chave privada (`~/.ssh`).
 - Ao conectar, o Desktop exibe as pastas e arquivos reais do servidor remoto, a taskbar mostra `[SSH: host]`, o **SysMon** monitora RAM/vCPUs/processos reais do servidor e o **Terminal** executa comandos diretamente no servidor remoto.

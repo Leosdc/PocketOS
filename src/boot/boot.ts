@@ -1,3 +1,4 @@
+import { detectInitialLocale, LOCALE_LIST, LocaleId, t } from "../i18n/i18n.js";
 import { BootConfig } from "../kernel/types.js";
 import { getTheme, THEME_LIST, ThemeId } from "../themes/themes.js";
 import { InputEvent } from "../tui/input.js";
@@ -6,14 +7,16 @@ import { TerminalScreen } from "../tui/screen.js";
 const RAM_OPTIONS = [128, 256, 512, 1024, 2048, 4096];
 const CPU_OPTIONS = [1, 2, 4, 6, 8, 12, 16];
 
-type FieldId = "ram" | "cpu" | "theme" | "hostname" | "username" | "boot";
-const FIELDS: FieldId[] = ["ram", "cpu", "theme", "hostname", "username", "boot"];
+type FieldId = "locale" | "ram" | "cpu" | "theme" | "hostname" | "username" | "boot";
+const FIELDS: FieldId[] = ["locale", "ram", "cpu", "theme", "hostname", "username", "boot"];
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export async function runBiosSetup(screen: TerminalScreen, initial?: Partial<BootConfig>): Promise<BootConfig | null> {
+  const defaultLoc = initial?.locale ?? detectInitialLocale();
+  let localeIdx = Math.max(0, LOCALE_LIST.findIndex((l) => l.id === defaultLoc));
   let ramIdx = Math.max(0, RAM_OPTIONS.indexOf(initial?.ramMB ?? 512));
   let cpuIdx = Math.max(0, CPU_OPTIONS.indexOf(initial?.cpuCores ?? 4));
   let themeIdx = Math.max(0, THEME_LIST.findIndex((t) => t.id === (initial?.themeId ?? "debian")));
@@ -26,6 +29,7 @@ export async function runBiosSetup(screen: TerminalScreen, initial?: Partial<Boo
 
   return new Promise<BootConfig | null>((resolve) => {
     const getConfig = (): BootConfig => ({
+      locale: (LOCALE_LIST[localeIdx]?.id ?? "pt-BR") as LocaleId,
       ramMB: RAM_OPTIONS[ramIdx] ?? 512,
       cpuCores: CPU_OPTIONS[cpuIdx] ?? 4,
       hostname: hostname.trim() || "pocket-debian",
@@ -34,8 +38,8 @@ export async function runBiosSetup(screen: TerminalScreen, initial?: Partial<Boo
     });
 
     const getLayout = () => {
-      const w = Math.min(72, Math.max(54, screen.width - 6));
-      const h = Math.min(24, Math.max(19, screen.height - 4));
+      const w = Math.min(74, Math.max(56, screen.width - 6));
+      const h = Math.min(25, Math.max(21, screen.height - 3));
       const x = Math.max(1, Math.floor((screen.width - w) / 2));
       const y = Math.max(1, Math.floor((screen.height - h) / 2));
       return { x, y, w, h };
@@ -43,6 +47,7 @@ export async function runBiosSetup(screen: TerminalScreen, initial?: Partial<Boo
 
     const render = (): void => {
       const cfg = getConfig();
+      const tr = t(cfg.locale);
       const theme = getTheme(cfg.themeId);
       const buf = screen.buffer;
       const { x, y, w, h } = getLayout();
@@ -63,24 +68,25 @@ export async function runBiosSetup(screen: TerminalScreen, initial?: Partial<Boo
       buf.drawText(
         x + 3,
         y + 1,
-        "POCKETOS UEFI / BIOS SETUP UTILITY  v1.0  (Debian 12 Mini)",
+        tr.biosTitle,
         { fg: theme.titleBarActiveFg, bg: theme.titleBarActiveBg, bold: true },
         w - 6,
       );
       buf.drawText(
         x + 3,
         y + 2,
-        "Configure hardware virtual e tema com o Mouse ou Teclado",
+        tr.biosSubtitle,
         { fg: theme.titleBarActiveFg, bg: theme.titleBarActiveBg },
         w - 6,
       );
 
       const rows: { id: FieldId; label: string; value: string; stepper?: boolean }[] = [
-        { id: "ram", label: "Memoria RAM Alocada", value: `${cfg.ramMB} MB`, stepper: true },
-        { id: "cpu", label: "Nucleos de CPU (vCPU)", value: `${cfg.cpuCores} cores`, stepper: true },
-        { id: "theme", label: "Tema Visual (Ao Vivo)", value: theme.name, stepper: true },
-        { id: "hostname", label: "Hostname do Sistema", value: hostname + (FIELDS[focusIdx] === "hostname" ? "▌" : "") },
-        { id: "username", label: "Usuario Linux", value: username + (FIELDS[focusIdx] === "username" ? "▌" : "") },
+        { id: "locale", label: tr.biosLang, value: LOCALE_LIST[localeIdx]?.label ?? "Portugues (Brasil)", stepper: true },
+        { id: "ram", label: tr.biosRam, value: `${cfg.ramMB} MB`, stepper: true },
+        { id: "cpu", label: tr.biosCpu, value: `${cfg.cpuCores} cores`, stepper: true },
+        { id: "theme", label: tr.biosTheme, value: theme.name, stepper: true },
+        { id: "hostname", label: tr.biosHost, value: hostname + (FIELDS[focusIdx] === "hostname" ? "▌" : "") },
+        { id: "username", label: tr.biosUser, value: username + (FIELDS[focusIdx] === "username" ? "▌" : "") },
       ];
 
       rows.forEach((row, idx) => {
@@ -90,7 +96,7 @@ export async function runBiosSetup(screen: TerminalScreen, initial?: Partial<Boo
         const rowFg = focused ? theme.selectionFg : theme.windowFg;
 
         buf.fillRect({ x: x + 2, y: ry, w: w - 4, h: 1 }, { fg: rowFg, bg: rowBg });
-        buf.drawText(x + 4, ry, `${focused ? "▸" : " "} ${row.label}:`, { fg: rowFg, bg: rowBg, bold: focused });
+        buf.drawText(x + 4, ry, `${focused ? ">" : " "} ${row.label}:`, { fg: rowFg, bg: rowBg, bold: focused });
 
         const valX = x + 31;
         if (row.stepper) {
@@ -103,9 +109,9 @@ export async function runBiosSetup(screen: TerminalScreen, initial?: Partial<Boo
       });
 
       // Boot button
-      const btnY = y + 16;
+      const btnY = y + 18;
       const btnFocused = focusIdx === FIELDS.indexOf("boot");
-      const btnLabel = "  >  INICIAR POCKETOS (BOOT)  ";
+      const btnLabel = tr.biosBootBtn;
       const btnX = x + Math.floor((w - btnLabel.length) / 2);
       buf.drawText(btnX, btnY, btnLabel, {
         fg: btnFocused ? theme.accentFg : theme.windowFg,
@@ -117,7 +123,7 @@ export async function runBiosSetup(screen: TerminalScreen, initial?: Partial<Boo
       buf.drawText(
         x + 3,
         y + h - 2,
-        "Mouse: clique em [-]/[+] ou BOOT  |  Teclado: ↑↓←→, Enter, Esc=Sair",
+        tr.biosFooter,
         { fg: theme.mutedFg, bg: theme.windowBg },
         w - 6,
       );
@@ -134,7 +140,9 @@ export async function runBiosSetup(screen: TerminalScreen, initial?: Partial<Boo
 
     const adjustCurrent = (delta: number): void => {
       const field = FIELDS[focusIdx];
-      if (field === "ram") {
+      if (field === "locale") {
+        localeIdx = (localeIdx + delta + LOCALE_LIST.length) % LOCALE_LIST.length;
+      } else if (field === "ram") {
         ramIdx = Math.max(0, Math.min(RAM_OPTIONS.length - 1, ramIdx + delta));
       } else if (field === "cpu") {
         cpuIdx = Math.max(0, Math.min(CPU_OPTIONS.length - 1, cpuIdx + delta));
@@ -155,20 +163,20 @@ export async function runBiosSetup(screen: TerminalScreen, initial?: Partial<Boo
         mouseY = ev.y;
         if (ev.action === "down" && ev.button === "left") {
           const { x, y, w } = getLayout();
-          // Check rows
-          for (let idx = 0; idx < 5; idx++) {
+          // Check rows (6 rows: locale, ram, cpu, theme, hostname, username)
+          for (let idx = 0; idx < 6; idx++) {
             const ry = y + 5 + idx * 2;
             if (ev.y === ry && ev.x >= x + 2 && ev.x <= x + w - 3) {
               focusIdx = idx;
               const valX = x + 31;
-              if (idx <= 2) {
+              if (idx <= 3) {
                 if (ev.x >= valX && ev.x <= valX + 2) adjustCurrent(-1);
                 else if (ev.x >= valX + 25 && ev.x <= valX + 27) adjustCurrent(1);
               }
             }
           }
           // Check Boot button
-          const btnY = y + 16;
+          const btnY = y + 18;
           if (ev.y === btnY && ev.x >= x + 10 && ev.x <= x + w - 10) {
             finish(getConfig());
             return;

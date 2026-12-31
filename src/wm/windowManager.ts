@@ -5,6 +5,7 @@ import { SettingsApp } from "../apps/settingsApp.js";
 import { SshConnectorApp } from "../apps/sshApp.js";
 import { SystemMonitorApp } from "../apps/sysmonApp.js";
 import { TerminalApp } from "../apps/terminalApp.js";
+import { t } from "../i18n/i18n.js";
 import { PocketKernel } from "../kernel/kernel.js";
 import { SshSession } from "../ssh/sshSession.js";
 import { getTheme, ThemeId, ThemePalette } from "../themes/themes.js";
@@ -204,13 +205,14 @@ export class WindowManager {
 
   private rebuildIcons(): void {
     const prevPos = new Map(this.icons.map((ic) => [ic.id, { x: ic.x, y: ic.y }]));
+    const tr = t(this.kernel.config.locale);
     const next: DesktopIcon[] = [
-      { id: "app:ssh", label: "SSH Remoto", glyph: "[SSH ]", kind: "app", target: "ssh", x: 3, y: 2 },
-      { id: "app:files", label: "Arquivos", glyph: "[DIR ]", kind: "app", target: "files", x: 3, y: 6 },
-      { id: "app:terminal", label: "Terminal", glyph: "[ >_ ]", kind: "app", target: "terminal", x: 3, y: 10 },
-      { id: "app:browser", label: "PocketBrave", glyph: "[WEB ]", kind: "app", target: "browser", x: 3, y: 14 },
-      { id: "app:sysmon", label: "SysMon", glyph: "[CPU ]", kind: "app", target: "sysmon", x: 3, y: 18 },
-      { id: "app:settings", label: "Config", glyph: "[CFG ]", kind: "app", target: "settings", x: 3, y: 22 },
+      { id: "app:ssh", label: tr.iconSsh, glyph: "[SSH ]", kind: "app", target: "ssh", x: 3, y: 2 },
+      { id: "app:files", label: tr.iconFiles, glyph: "[DIR ]", kind: "app", target: "files", x: 3, y: 6 },
+      { id: "app:terminal", label: tr.iconTerminal, glyph: "[ >_ ]", kind: "app", target: "terminal", x: 3, y: 10 },
+      { id: "app:browser", label: tr.iconBrowser, glyph: "[WEB ]", kind: "app", target: "browser", x: 3, y: 14 },
+      { id: "app:sysmon", label: tr.iconSysMon, glyph: "[CPU ]", kind: "app", target: "sysmon", x: 3, y: 18 },
+      { id: "app:settings", label: tr.iconSettings, glyph: "[CFG ]", kind: "app", target: "settings", x: 3, y: 22 },
     ];
 
     if (this.sshSession && this.sshSession.isConnected) {
@@ -400,15 +402,16 @@ export class WindowManager {
   }
 
   private getStartMenuItems(): StartMenuItem[] {
+    const tr = t(this.kernel.config.locale);
     return [
-      { label: "> SSH Conector (Remoto)", action: () => this.openSshConnector() },
-      { label: "> Arquivos (Files)", action: () => this.openFiles() },
-      { label: "> Terminal (Ctrl+Alt+T)", action: () => this.openTerminal() },
-      { label: "> PocketBrave (Web)", action: () => this.openBrowser() },
-      { label: "> Monitor de Sistema", action: () => this.openSysMon() },
-      { label: "> Configuracoes / Temas", action: () => this.openSettings() },
-      { label: "* Reiniciar para BIOS", action: () => this.finish("reboot") },
-      { label: "X Desligar PocketOS", action: () => this.finish("shutdown") },
+      { label: tr.menuSsh, action: () => this.openSshConnector() },
+      { label: tr.menuFiles, action: () => this.openFiles() },
+      { label: tr.menuTerminal, action: () => this.openTerminal() },
+      { label: tr.menuBrowser, action: () => this.openBrowser() },
+      { label: tr.menuSysMon, action: () => this.openSysMon() },
+      { label: tr.menuSettings, action: () => this.openSettings() },
+      { label: tr.menuReboot, action: () => this.finish("reboot") },
+      { label: tr.menuShutdown, action: () => this.finish("shutdown") },
     ];
   }
 

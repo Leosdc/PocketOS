@@ -1,3 +1,4 @@
+import { LOCALE_LIST, t } from "../i18n/i18n.js";
 import { PocketKernel } from "../kernel/kernel.js";
 import { THEME_LIST, ThemePalette } from "../themes/themes.js";
 import { FrameBuffer, Rect } from "../tui/buffer.js";
@@ -21,13 +22,14 @@ export class SettingsApp implements WindowApp {
   }
 
   public getTitle(): string {
-    return "Configuracoes do PocketOS";
+    return t(this.kernel.config.locale).settingsTitle;
   }
 
   public render(buf: FrameBuffer, rect: Rect, theme: ThemePalette): void {
     buf.fillRect(rect, { fg: theme.windowFg, bg: theme.windowBg });
+    const tr = t(this.kernel.config.locale);
 
-    buf.drawText(rect.x + 2, rect.y + 1, "Hardware Virtual Alocado:", {
+    buf.drawText(rect.x + 2, rect.y + 1, tr.settingsHw, {
       fg: theme.accent,
       bg: theme.windowBg,
       bold: true,
@@ -40,7 +42,21 @@ export class SettingsApp implements WindowApp {
       rect.w - 4,
     );
 
-    buf.drawText(rect.x + 2, rect.y + 4, "Temas Disponiveis (TrueColor 24-bit):", {
+    // Language toggle row (localY = 3)
+    const isPt = (this.kernel.config.locale ?? "pt-BR") === "pt-BR";
+    buf.drawText(rect.x + 2, rect.y + 3, `${tr.settingsLang} `, { fg: theme.accent, bg: theme.windowBg, bold: true });
+    buf.drawText(rect.x + 22, rect.y + 3, "[PT-BR]", {
+      fg: isPt ? theme.accentFg : theme.windowFg,
+      bg: isPt ? theme.accent : theme.surfaceBg,
+      bold: isPt,
+    });
+    buf.drawText(rect.x + 31, rect.y + 3, "[EN-US]", {
+      fg: !isPt ? theme.accentFg : theme.windowFg,
+      bg: !isPt ? theme.accent : theme.surfaceBg,
+      bold: !isPt,
+    });
+
+    buf.drawText(rect.x + 2, rect.y + 4, tr.settingsThemes, {
       fg: theme.accent,
       bg: theme.windowBg,
       bold: true,
@@ -96,6 +112,20 @@ export class SettingsApp implements WindowApp {
 
   public onMouse(ev: MouseEvent, localX: number, localY: number, rect: Rect): void {
     if (ev.action !== "down" || ev.button !== "left") return;
+    if (localY === 3) {
+      if (localX >= 22 && localX <= 28) {
+        this.kernel.config.locale = LOCALE_LIST[0]!.id;
+        this.actions.refreshDesktopIcons();
+        this.status = "Idioma alterado para Portugues (Brasil)";
+        return;
+      }
+      if (localX >= 31 && localX <= 37) {
+        this.kernel.config.locale = LOCALE_LIST[1]!.id;
+        this.actions.refreshDesktopIcons();
+        this.status = "Language switched to English (US)";
+        return;
+      }
+    }
     if (localY >= 5 && localY < 5 + THEME_LIST.length) {
       const idx = localY - 5;
       const picked = THEME_LIST[idx];
