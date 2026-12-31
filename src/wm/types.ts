@@ -38,6 +38,7 @@ export interface DesktopActions {
   openTerminal(cwd?: string): void;
   openFiles(dirPath?: string): void;
   openEditor(filePath: string): void;
+  openBrowser(url?: string): void;
   openSysMon(): void;
   openSettings(): void;
   setTheme(themeId: ThemeId): void;
@@ -45,4 +46,5 @@ export interface DesktopActions {
   shutdown(): void;
   closeWindow(windowId: number): void;
   refreshDesktopIcons(): void;
+  requestRender(): void;
 }

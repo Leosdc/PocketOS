@@ -1,3 +1,4 @@
+import { BrowserApp } from "../apps/browserApp.js";
 import { EditorApp } from "../apps/editorApp.js";
 import { FilesApp } from "../apps/filesApp.js";
 import { SettingsApp } from "../apps/settingsApp.js";
@@ -56,6 +57,7 @@ export class WindowManager {
       openTerminal: (cwd) => this.openTerminal(cwd),
       openFiles: (dirPath) => this.openFiles(dirPath),
       openEditor: (filePath) => this.openEditor(filePath),
+      openBrowser: (url) => this.openBrowser(url),
       openSysMon: () => this.openSysMon(),
       openSettings: () => this.openSettings(),
       setTheme: (themeId) => this.setTheme(themeId),
@@ -63,6 +65,7 @@ export class WindowManager {
       shutdown: () => this.finish("shutdown"),
       closeWindow: (id) => this.closeWindow(id),
       refreshDesktopIcons: () => this.rebuildIcons(),
+      requestRender: () => this.scheduleRender(),
     };
 
     this.rebuildIcons();
@@ -127,9 +130,10 @@ export class WindowManager {
     const prevPos = new Map(this.icons.map((ic) => [ic.id, { x: ic.x, y: ic.y }]));
     const next: DesktopIcon[] = [
       { id: "app:terminal", label: "Terminal", glyph: "[ >_ ]", kind: "app", target: "terminal", x: 3, y: 2 },
-      { id: "app:files", label: "Arquivos", glyph: "[DIR ]", kind: "app", target: "files", x: 3, y: 6 },
-      { id: "app:sysmon", label: "SysMon", glyph: "[CPU ]", kind: "app", target: "sysmon", x: 3, y: 10 },
-      { id: "app:settings", label: "Config", glyph: "[CFG ]", kind: "app", target: "settings", x: 3, y: 14 },
+      { id: "app:browser", label: "PocketBrave", glyph: "[WEB ]", kind: "app", target: "browser", x: 3, y: 6 },
+      { id: "app:files", label: "Arquivos", glyph: "[DIR ]", kind: "app", target: "files", x: 3, y: 10 },
+      { id: "app:sysmon", label: "SysMon", glyph: "[CPU ]", kind: "app", target: "sysmon", x: 3, y: 14 },
+      { id: "app:settings", label: "Config", glyph: "[CFG ]", kind: "app", target: "settings", x: 3, y: 18 },
     ];
 
     const desktopDir = `${this.kernel.homeDir}/Desktop`;
@@ -227,6 +231,11 @@ export class WindowManager {
     this.spawnWindow(app, "nano", 16, 66, 20);
   }
 
+  private openBrowser(url?: string): void {
+    const app = new BrowserApp(this.actions, url);
+    this.spawnWindow(app, "pocket-brave", 42, 82, 24);
+  }
+
   private openSysMon(): void {
     const app = new SystemMonitorApp(this.kernel);
     this.spawnWindow(app, "sysmon", 20, 64, 18);
@@ -282,6 +291,7 @@ export class WindowManager {
   private getStartMenuItems(): StartMenuItem[] {
     return [
       { label: "> Terminal (Ctrl+Alt+T)", action: () => this.openTerminal() },
+      { label: "> PocketBrave (Web)", action: () => this.openBrowser() },
       { label: "> Arquivos (Files)", action: () => this.openFiles() },
       { label: "> Monitor de Sistema", action: () => this.openSysMon() },
       { label: "> Configuracoes / Temas", action: () => this.openSettings() },
@@ -493,6 +503,7 @@ export class WindowManager {
   private activateIcon(ic: DesktopIcon): void {
     if (ic.kind === "app") {
       if (ic.target === "terminal") this.openTerminal();
+      else if (ic.target === "browser") this.openBrowser();
       else if (ic.target === "files") this.openFiles();
       else if (ic.target === "sysmon") this.openSysMon();
       else if (ic.target === "settings") this.openSettings();
