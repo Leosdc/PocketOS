@@ -1,7 +1,32 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { normalizeUserUrl, sanitizeTerminalText } from "../src/net/httpClient.js";
+import { deflateSync } from "node:zlib";
+import { decodeResponseBytes, normalizeUserUrl, sanitizeTerminalText } from "../src/net/httpClient.js";
 import { parseHtmlToDocument } from "../src/net/htmlReader.js";
+import { decodePng, renderImageToHalfBlocks } from "../src/net/imageRenderer.js";
+
+function makeMinimal2x2Png(): Buffer {
+  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const typeBuf = Buffer.from(type, "ascii");
+    const crc = Buffer.alloc(4); // decoder does not require CRC check
+    return Buffer.concat([len, typeBuf, data, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(2, 0); // width=2
+  ihdr.writeUInt32BE(2, 4); // height=2
+  ihdr[8] = 8; // bitDepth=8
+  ihdr[9] = 6; // colorType=RGBA
+  // 2 rows: filter byte 0 + 2 RGBA pixels each (top red, bottom blue)
+  const raw = Buffer.from([
+    0, 255, 0, 0, 255, 255, 0, 0, 255,
+    0, 0, 0, 255, 255, 0, 0, 255, 255,
+  ]);
+  const idat = deflateSync(raw);
+  return Buffer.concat([sig, chunk("IHDR", ihdr), chunk("IDAT", idat), chunk("IEND", Buffer.alloc(0))]);
+}
 
 describe("PocketBrave HTTP & Shields HTML Parser", () => {
   it("normalizes domains, search queries and blocks unsafe protocols", () => {
@@ -13,34 +38,63 @@ describe("PocketBrave HTTP & Shields HTML Parser", () => {
     assert.throws(() => normalizeUserUrl("javascript:alert(1)"), /Protocolo bloqueado/);
   });
 
+  it("decodes ISO-8859-1 responses cleanly without replacement glyphs", () => {
+    const latin1Bytes = Buffer.from("Pesquisa avançada e Soluções empresariais", "latin1");
+    const decoded = decodeResponseBytes(latin1Bytes, "text/html; charset=ISO-8859-1");
+    assert.equal(decoded, "Pesquisa avançada e Soluções empresariais");
+  });
+
   it("strips ANSI escape sequences to prevent terminal escape injection", () => {
     const hostile = "Hello \x1b[31mRED\x1b[0m \x1b]0;evil-title\x07World";
     assert.equal(sanitizeTerminalText(hostile), "Hello RED World");
   });
 
-  it("parses HTML into blocks, resolves links and blocks scripts/trackers with Shields ON", () => {
+  it("decodes PNG and renders TrueColor 24-bit half-block cells", () => {
+    const png = makeMinimal2x2Png();
+    const img = decodePng(png);
+    assert.ok(img);
+    assert.equal(img.width, 2);
+    assert.equal(img.height, 2);
+
+    const rendered = renderImageToHalfBlocks(img, 10, 4, "#000000");
+    assert.equal(rendered.rows, 1);
+    assert.equal(rendered.cols, 2);
+    assert.equal(rendered.cells[0]?.[0]?.fg, "#ff0000");
+    assert.equal(rendered.cells[0]?.[0]?.bg, "#0000ff");
+  });
+
+  it("parses HTML into blocks, images, interactive forms, navbars and blocks trackers", () => {
     const html = `
       <html>
         <head>
-          <title>Debian &amp; PocketOS</title>
+          <title>Google</title>
           <script src="https://www.googletagmanager.com/gtag.js"></script>
           <script>alert('xss')</script>
         </head>
         <body>
-          <h1>Welcome to Debian</h1>
-          <p>The universal operating system.</p>
-          <a href="/downloads">Download Now</a>
+          <a href="/mail">Gmail</a>
+          <a href="/imghp">Imagens</a>
+          <center>
+            <img src="/images/logo.png" alt="Google" width="272" height="92" />
+            <form action="/search" method="GET">
+              <input type="hidden" name="hl" value="pt-BR" />
+              <input type="text" name="q" title="Pesquisar" />
+              <input type="submit" value="Pesquisa Google" />
+            </form>
+          </center>
           <a href="https://doubleclick.net/ad">Ad Tracker</a>
         </body>
       </html>
     `;
 
-    const doc = parseHtmlToDocument(html, "https://www.debian.org", true);
-    assert.equal(doc.title, "Debian & PocketOS");
+    const doc = parseHtmlToDocument(html, "https://www.google.com", true);
+    assert.equal(doc.title, "Google");
     assert.equal(doc.blockedScripts, 2);
     assert.ok(doc.blockedTrackers >= 2);
-    assert.equal(doc.links.length, 1);
-    assert.equal(doc.links[0]?.href, "https://www.debian.org/downloads");
-    assert.equal(doc.links[0]?.text, "Download Now");
+    assert.ok(doc.blocks.some((b) => b.kind === "nav" && b.navLinks?.length === 2));
+    assert.ok(doc.blocks.some((b) => b.kind === "image" && b.imgSrc === "https://www.google.com/images/logo.png"));
+    assert.ok(doc.blocks.some((b) => b.kind === "input" && b.inputName === "q"));
+    assert.ok(doc.blocks.some((b) => b.kind === "buttons" && b.buttons?.[0]?.label === "Pesquisa Google"));
+    assert.equal(doc.forms[1]?.hiddenFields.hl, "pt-BR");
   });
 });

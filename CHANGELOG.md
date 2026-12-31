@@ -4,6 +4,11 @@ Todas as mudanças notáveis do **PocketOS** serão documentadas neste arquivo.
 
 ## [Unreleased / Dev]
 
+### Adicionado (`feat/pocket-brave-visual-engine`)
+- Motor de imagens reais **PNG (nativo via `node:zlib`) e JPEG (`jpeg-js`)** renderizado em **TrueColor 24-bit Half-Block (`▀`)** (2 pixels verticais por célula com composição alpha sobre o tema) + toggle `[Img: ON/OFF]`.
+- Suporte a **formulários, inputs de texto e botões interativos** (`<form>`, `<input>`, `<button>`) clicáveis e submetíveis diretamente dentro das páginas no **PocketBrave**.
+- Detecção real de charset (`UTF-8`, `ISO-8859-1`, `Windows-1252`) corrigindo acentuação em sites como Google e agrupamento horizontal de links curtos em barras de navegação.
+
 ### Adicionado (`feat/pocket-brave-browser`)
 - Navegador web nativo **PocketBrave** usando a internet real do PC (`fetch` nativo com timeout de 10s, limite de 2MB e sanitização anti-ANSI-injection), com **Brave Shields** (bloqueio e contador de scripts/trackers), página inicial Brave Origin, busca via DuckDuckGo Lite, barra de URL editável (`Ctrl+L`) e links clicáveis com o mouse.
 - Comandos reais de rede no Terminal Debian: `brave [url]`, `curl [-I] <url>` e `wget <url>` (salvando diretamente no VFS).
