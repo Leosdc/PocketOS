@@ -1,0 +1,48 @@
+import { ThemeId, ThemePalette } from "../themes/themes.js";
+import { FrameBuffer, Rect } from "../tui/buffer.js";
+import { KeyEvent, MouseEvent } from "../tui/input.js";
+
+export interface WindowApp {
+  readonly appType: string;
+  getTitle(): string;
+  render(buf: FrameBuffer, rect: Rect, theme: ThemePalette, focused: boolean): void;
+  onKey(ev: KeyEvent): void;
+  onMouse(ev: MouseEvent, localX: number, localY: number, rect: Rect): void;
+  onTick?(): void;
+}
+
+export interface WindowInstance {
+  id: number;
+  pid: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  minimized: boolean;
+  maximized: boolean;
+  restoreRect?: Rect;
+  app: WindowApp;
+}
+
+export interface DesktopIcon {
+  id: string;
+  label: string;
+  glyph: string;
+  kind: "app" | "dir" | "file";
+  target: string;
+  x: number;
+  y: number;
+}
+
+export interface DesktopActions {
+  openTerminal(cwd?: string): void;
+  openFiles(dirPath?: string): void;
+  openEditor(filePath: string): void;
+  openSysMon(): void;
+  openSettings(): void;
+  setTheme(themeId: ThemeId): void;
+  rebootToBios(): void;
+  shutdown(): void;
+  closeWindow(windowId: number): void;
+  refreshDesktopIcons(): void;
+}

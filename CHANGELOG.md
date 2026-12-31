@@ -1,0 +1,15 @@
+# Changelog
+
+Todas as mudanças notáveis do **PocketOS** serão documentadas neste arquivo.
+
+## [Unreleased / Dev]
+
+### Adicionado (`feat/pocketos-core`)
+- Motor TUI VT100 double-buffered com TrueColor 24-bit e parser SGR Mouse (`?1003h` + `?1006h`) com suporte a hover, clique, duplo clique, arraste e scroll.
+- 5 temas 24-bit (*Debian Classic*, *Catppuccin Mocha*, *Dracula*, *Nord Polar* e *Matrix CRT*).
+- Tela interativa de UEFI/BIOS Setup (RAM, vCPUs, tema ao vivo, hostname e usuário) e sequência animada de boot estilo `systemd`.
+- **PocketKernel Standalone** com VFS Linux FHS persistente (`.pocketos/disk.json`), escalonamento/processos com proteção OOM e pacotes `apt`.
+- **Shell Debian** com pipes (`|`), redirecionamento (`>`/`>>`), histórico e comandos padrão (`ls`, `cd`, `cat`, `grep`, `ps`, `free`, `neofetch`, `apt`, `nano`, etc.).
+- **Window Manager** com área de trabalho, ícones arrastáveis, janelas flutuantes com Z-index, barra de tarefas, menu Iniciar e atalhos Debian (`Ctrl+Alt+T` / `Alt+T` / `Alt+Tab`).
+- Aplicativos nativos em janela: **Terminal**, **Arquivos**, **Editor**, **Monitor de Sistema** e **Configurações**.
+- Suíte de testes unitários cobrindo VFS, PocketKernel, Shell Debian e parser de eventos SGR/teclado.
