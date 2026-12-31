@@ -42,6 +42,19 @@ npm run dev
 | `ssh [user@host] [-p porta]` | Abre o **SSH Conector** para controlar um servidor Linux com GUI |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `F2` | Copiar, recortar, colar e renomear em **Arquivos** (local ou SSH) e linhas no **Editor** |
 
+## Gerar `.ISO` Bootável (UEFI + Legacy BIOS, PT-BR & EN-US)
+Com o **Docker Desktop** aberto no Windows, gere uma imagem **Debian 12 + Node 22 + Chromium + PocketOS** instalável em qualquer PC (pendrive via Rufus/Ventoy ou VirtualBox/VMware/QEMU):
+
+```powershell
+cd C:\Dev\PocketOS
+npm run build:iso
+```
+
+A ISO será gerada em `dist-iso/PocketOS-1.0-amd64.iso` com menu GRUB2 bilíngue:
+- **PocketOS 1.0 Live (Português - Brasil)**
+- **PocketOS 1.0 Live (English - US)**
+- **Instalar PocketOS no Disco / Install PocketOS to Disk** (`pocketos-install`)
+
 ## Validação & Testes
 ```powershell
 npm run typecheck
