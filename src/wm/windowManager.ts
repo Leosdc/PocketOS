@@ -211,14 +211,14 @@ export class WindowManager {
     const prevPos = new Map(this.icons.map((ic) => [ic.id, { x: ic.x, y: ic.y }]));
     const tr = t(this.kernel.config.locale);
     const next: DesktopIcon[] = [
-      { id: "app:ssh", label: tr.iconSsh, glyph: "[SSH ]", kind: "app", target: "ssh", x: 3, y: 2 },
-      { id: "app:sftp", label: tr.iconSftp, glyph: "[SFTP]", kind: "app", target: "sftp", x: 3, y: 6 },
-      { id: "app:files", label: tr.iconFiles, glyph: "[DIR ]", kind: "app", target: "files", x: 3, y: 10 },
+      { id: "app:ssh", label: tr.iconSsh, glyph: "[ ⇄  ]", kind: "app", target: "ssh", x: 3, y: 2 },
+      { id: "app:sftp", label: tr.iconSftp, glyph: "[ ⇅  ]", kind: "app", target: "sftp", x: 3, y: 6 },
+      { id: "app:files", label: tr.iconFiles, glyph: "[ ▤  ]", kind: "app", target: "files", x: 3, y: 10 },
       { id: "app:terminal", label: tr.iconTerminal, glyph: "[ >_ ]", kind: "app", target: "terminal", x: 3, y: 14 },
-      { id: "app:browser", label: tr.iconBrowser, glyph: "[WEB ]", kind: "app", target: "browser", x: 3, y: 18 },
-      { id: "app:store", label: tr.iconStore, glyph: "[PKG ]", kind: "app", target: "store", x: 3, y: 22 },
-      { id: "app:sysmon", label: tr.iconSysMon, glyph: "[CPU ]", kind: "app", target: "sysmon", x: 18, y: 2 },
-      { id: "app:settings", label: tr.iconSettings, glyph: "[CFG ]", kind: "app", target: "settings", x: 18, y: 6 },
+      { id: "app:browser", label: tr.iconBrowser, glyph: "[ ◎  ]", kind: "app", target: "browser", x: 3, y: 18 },
+      { id: "app:store", label: tr.iconStore, glyph: "[ ⊞  ]", kind: "app", target: "store", x: 3, y: 22 },
+      { id: "app:sysmon", label: tr.iconSysMon, glyph: "[▁▃▆ ]", kind: "app", target: "sysmon", x: 18, y: 2 },
+      { id: "app:settings", label: tr.iconSettings, glyph: "[ ❖  ]", kind: "app", target: "settings", x: 18, y: 6 },
     ];
 
     if (this.sshSession && this.sshSession.isConnected) {
@@ -235,7 +235,7 @@ export class WindowManager {
             populated.push({
               id: `ssh:${entry.fullPath}`,
               label: entry.name.slice(0, 12),
-              glyph: entry.type === "dir" ? "[DIR ]" : "[ARQ ]",
+              glyph: entry.type === "dir" ? "[ ▣  ]" : "[ ≡  ]",
               kind: entry.type,
               target: entry.fullPath,
               x: col,
@@ -258,7 +258,7 @@ export class WindowManager {
         next.push({
           id,
           label: entry.name.slice(0, 12),
-          glyph: entry.type === "dir" ? "[DIR ]" : "[TXT ]",
+          glyph: entry.type === "dir" ? "[ ▣  ]" : "[ ≡  ]",
           kind: entry.type,
           target: `${desktopDir}/${entry.name}`,
           x: 18,
@@ -277,7 +277,7 @@ export class WindowManager {
         next.push({
           id: `vfs:${full}`,
           label: folder,
-          glyph: "[DIR ]",
+          glyph: "[ ▣  ]",
           kind: "dir",
           target: full,
           x: 18,
@@ -794,11 +794,11 @@ export class WindowManager {
     buf.fillRect({ x: win.x + 1, y: win.y, w: Math.max(1, win.w - 2), h: 1 }, { fg: tbFg, bg: tbBg, bold: focused });
     buf.drawText(win.x + 2, win.y, win.app.getTitle(), { fg: tbFg, bg: tbBg, bold: focused }, Math.max(1, win.w - 13));
 
-    // Window controls: [_] [+] [x]
+    // Window controls: [─] [▢] [×]
     if (win.w >= 14) {
-      buf.drawText(win.x + win.w - 10, win.y, "[_]", { fg: tbFg, bg: tbBg, bold: true });
-      buf.drawText(win.x + win.w - 7, win.y, "[+]", { fg: tbFg, bg: tbBg, bold: true });
-      buf.drawText(win.x + win.w - 4, win.y, "[x]", { fg: focused ? t.windowFg : tbFg, bg: t.danger, bold: true });
+      buf.drawText(win.x + win.w - 10, win.y, "[─]", { fg: tbFg, bg: tbBg, bold: true });
+      buf.drawText(win.x + win.w - 7, win.y, "[▢]", { fg: tbFg, bg: tbBg, bold: true });
+      buf.drawText(win.x + win.w - 4, win.y, "[×]", { fg: focused ? t.windowFg : tbFg, bg: t.danger, bold: true });
     }
 
     // Client area clipped
@@ -819,7 +819,7 @@ export class WindowManager {
     buf.fillRect({ x: 0, y, w, h: 1 }, { fg: t.taskbarFg, bg: t.taskbarBg });
 
     // Start button
-    buf.drawText(0, y, " = PocketOS ", {
+    buf.drawText(0, y, " ❖ PocketOS ", {
       fg: t.accentFg,
       bg: this.startMenuOpen ? t.success : t.accent,
       bold: true,
