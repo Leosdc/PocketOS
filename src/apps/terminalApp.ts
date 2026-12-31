@@ -212,9 +212,24 @@ export class TerminalApp implements WindowApp {
           this.pushOutput(res.stderr, "error");
         }
       } else {
-        const res = await ssh.exec(`cd ${posixShellQuote(cwd)} && ${trimmed}`);
+        // Run via login+interactive bash (-lic) so ~/.profile, ~/.bashrc, aliases,
+        // custom functions and ~/.local/bin are loaded just like a real SSH shell.
+        const inner = `cd ${posixShellQuote(cwd)} && ${trimmed}`;
+        const res = await ssh.exec(`bash -lic ${posixShellQuote(inner)}`);
         if (res.stdout) this.pushOutput(res.stdout, "normal");
-        if (res.stderr) this.pushOutput(res.stderr, "error");
+        if (res.stderr) {
+          const cleanErr = res.stderr
+            .split("\n")
+            .filter(
+              (line) =>
+                !line.includes("cannot set terminal process group") &&
+                !line.includes("no job control in this shell") &&
+                !line.includes("Inappropriate ioctl for device"),
+            )
+            .join("\n")
+            .trim();
+          if (cleanErr) this.pushOutput(cleanErr, "error");
+        }
       }
     } catch (err) {
       this.pushOutput(`ssh exec erro: ${(err as Error).message}`, "error");
