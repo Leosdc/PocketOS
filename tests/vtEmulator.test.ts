@@ -18,5 +18,13 @@ describe("VtEmulator (Embedded SSH PTY inside PocketOS window)", () => {
     vt.write("\x1b[?1049hALT\x1b[?1049l");
     vt.renderToBuffer(fb, { x: 0, y: 0, w: 20, h: 5 }, false);
     assert.equal(fb.getBackCell(2, 1)?.char, "H");
+
+    // Tracks DECCKM application cursor keys (?1h/l) and mouse reporting (?1006h/l)
+    vt.write("\x1b[?1h\x1b[?1006h");
+    assert.equal(vt.applicationCursorKeys, true);
+    assert.equal(vt.mouseReporting, true);
+    vt.write("\x1b[?1l\x1b[?1006l");
+    assert.equal(vt.applicationCursorKeys, false);
+    assert.equal(vt.mouseReporting, false);
   });
 });

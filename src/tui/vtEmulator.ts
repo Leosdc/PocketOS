@@ -44,6 +44,8 @@ export class VtEmulator {
   public cx = 0;
   public cy = 0;
   public showCursor = true;
+  public applicationCursorKeys = false;
+  public mouseReporting = false;
 
   private defaultFg: string;
   private defaultBg: string;
@@ -249,7 +251,9 @@ export class VtEmulator {
       if (cmd === "h" || cmd === "l") {
         const enable = cmd === "h";
         for (const n of nums) {
-          if (n === 25) this.showCursor = enable;
+          if (n === 1) this.applicationCursorKeys = enable;
+          else if (n === 1000 || n === 1002 || n === 1003 || n === 1006) this.mouseReporting = enable;
+          else if (n === 25) this.showCursor = enable;
           else if (n === 1049 || n === 1047 || n === 47) {
             if (enable && !this.savedGrid) {
               this.savedGrid = this.grid;

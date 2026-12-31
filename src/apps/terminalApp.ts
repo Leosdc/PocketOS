@@ -313,7 +313,15 @@ export class TerminalApp implements WindowApp {
   public onKey(ev: KeyEvent): void {
     // Forward all keystrokes directly into the embedded remote PTY!
     if (this.ptyHandle) {
-      const payload = ev.name === "enter" ? "\r" : ev.name === "backspace" ? "\x7f" : ev.raw;
+      let payload = ev.raw;
+      if (ev.name === "enter") payload = "\r";
+      else if (ev.name === "backspace") payload = "\x7f";
+      else if (this.vt?.applicationCursorKeys) {
+        if (ev.name === "up") payload = "\x1bOA";
+        else if (ev.name === "down") payload = "\x1bOB";
+        else if (ev.name === "right") payload = "\x1bOC";
+        else if (ev.name === "left") payload = "\x1bOD";
+      }
       if (payload) this.ptyHandle.write(payload);
       return;
     }
@@ -406,7 +414,27 @@ export class TerminalApp implements WindowApp {
     }
   }
 
-  public onMouse(ev: MouseEvent): void {
+  public onMouse(ev: MouseEvent, localX: number, localY: number): void {
+    // Forward SGR mouse clicks/scroll directly to embedded PTY (e.g. tmux panes, exploreio, htop)
+    if (this.ptyHandle && this.vt?.mouseReporting) {
+      const col = Math.max(1, localX + 1);
+      const row = Math.max(1, localY + 1);
+      if (ev.action === "scroll") {
+        const code = (ev.scrollDelta ?? 0) < 0 ? 64 : 65;
+        this.ptyHandle.write(`\x1b[<${code};${col};${row}M`);
+        return;
+      }
+      const btnCode = ev.button === "left" ? 0 : ev.button === "middle" ? 1 : ev.button === "right" ? 2 : 3;
+      if (ev.action === "down") {
+        this.ptyHandle.write(`\x1b[<${btnCode};${col};${row}M`);
+      } else if (ev.action === "up") {
+        this.ptyHandle.write(`\x1b[<${btnCode};${col};${row}m`);
+      } else if (ev.action === "drag" && btnCode < 3) {
+        this.ptyHandle.write(`\x1b[<${btnCode + 32};${col};${row}M`);
+      }
+      return;
+    }
+
     if (ev.action === "scroll") {
       if ((ev.scrollDelta ?? 0) < 0) this.scrollOffset += 3;
       else this.scrollOffset = Math.max(0, this.scrollOffset - 3);
