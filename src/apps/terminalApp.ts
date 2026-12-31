@@ -1,3 +1,7 @@
+import { execFile } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
 import { PocketKernel } from "../kernel/kernel.js";
 import { fetchUrl, sanitizeTerminalText } from "../net/httpClient.js";
 import { DebianShell } from "../shell/shell.js";
@@ -8,6 +12,8 @@ import { KeyEvent, MouseEvent } from "../tui/input.js";
 import { VtEmulator } from "../tui/vtEmulator.js";
 import { DesktopActions, WindowApp } from "../wm/types.js";
 
+const execFileAsync = promisify(execFile);
+
 interface OutputLine {
   text: string;
   kind: "normal" | "prompt" | "error" | "info";
@@ -15,9 +21,12 @@ interface OutputLine {
 
 export class TerminalApp implements WindowApp {
   public readonly appType = "terminal";
+  private readonly kernel: PocketKernel;
   private readonly shell: DebianShell;
   private readonly actions: DesktopActions;
   private readonly windowIdGetter: () => number;
+  private readonly isNativeLinux = process.platform === "linux" && process.env.POCKETOS_NATIVE === "1";
+  private nativeCwd = os.homedir();
   private remoteCwd: string | null = null;
   private ptyHandle: EmbeddedPtyHandle | null = null;
   private vt: VtEmulator | null = null;
@@ -34,6 +43,7 @@ export class TerminalApp implements WindowApp {
     windowIdGetter: () => number,
     initialCwd?: string,
   ) {
+    this.kernel = kernel;
     this.actions = actions;
     this.windowIdGetter = windowIdGetter;
     this.shell = new DebianShell(kernel, {
@@ -47,6 +57,7 @@ export class TerminalApp implements WindowApp {
       onOpenEditor: (filePath) => actions.openEditor(filePath),
       onOpenFiles: (dirPath) => actions.openFiles(dirPath),
       onOpenBrowser: (url) => actions.openBrowser(url),
+      onOpenStore: () => actions.openStore(),
       onOpenSsh: (prefill) => actions.openSshConnector(prefill),
       onOpenSysMon: () => actions.openSysMon(),
       onReboot: () => actions.rebootToBios(),
@@ -62,7 +73,12 @@ export class TerminalApp implements WindowApp {
     if (ssh) {
       this.remoteCwd = initialCwd || ssh.info.homeDir;
       this.lines.push({
-        text: `[SSH REMOTO] Conectado em ${ssh.label} (${ssh.info.osName}) — Comandos rodam no servidor!`,
+        text: `[SSH/SFTP] Conectado em ${ssh.label} | Comandos: sftp get/put/ls, nano, files, agyio`,
+        kind: "info",
+      });
+    } else if (this.isNativeLinux) {
+      this.lines.push({
+        text: `PocketOS 12 Debian Nativo — apt, sftp, ssh e bash reais ativos!`,
         kind: "info",
       });
     } else {
@@ -70,7 +86,7 @@ export class TerminalApp implements WindowApp {
         this.shell.cwd = initialCwd;
       }
       this.lines.push({
-        text: `PocketOS 12 (Debian Mini) — ${kernel.config.hostname} | Digite 'help', 'ssh user@host' ou 'neofetch'`,
+        text: `PocketOS 12 (Debian Mini) — ${kernel.config.hostname} | Digite 'help', 'sftp user@host' ou 'store'`,
         kind: "info",
       });
     }
@@ -82,6 +98,9 @@ export class TerminalApp implements WindowApp {
       const cwd = this.remoteCwd || ssh.info.homeDir;
       return `[SSH] ${ssh.username}@${ssh.info.hostname}:${cwd}$`;
     }
+    if (this.isNativeLinux) {
+      return `${os.userInfo().username}@${os.hostname()}:${this.nativeCwd}$`;
+    }
     return this.shell.getPrompt();
   }
 
@@ -89,6 +108,7 @@ export class TerminalApp implements WindowApp {
     const ssh = this.actions.getSshSession();
     if (ssh && this.ptyHandle) return `[SSH PTY] ${this.remoteCwd || ssh.info.homeDir}`;
     if (ssh) return `[SSH] Terminal - ${this.remoteCwd || ssh.info.homeDir}`;
+    if (this.isNativeLinux) return `Debian Terminal - ${this.nativeCwd}`;
     return `Terminal - ${this.shell.cwd}`;
   }
 
@@ -250,6 +270,16 @@ export class TerminalApp implements WindowApp {
       this.actions.openFiles(cwd);
       return;
     }
+    if (trimmed === "store") {
+      this.actions.openStore();
+      return;
+    }
+
+    // Built-in SFTP client commands over active SSH/SFTP session
+    if (trimmed === "sftp" || trimmed.startsWith("sftp ")) {
+      await this.handleSftpCommand(trimmed, cwd);
+      return;
+    }
 
     const INTERACTIVE_BINS = new Set([
       "agyio", "htop", "btop", "top", "vim", "nvim", "vi", "tmux", "screen",
@@ -310,6 +340,106 @@ export class TerminalApp implements WindowApp {
     this.actions.requestRender();
   }
 
+  private async handleSftpCommand(trimmed: string, cwd: string): Promise<void> {
+    const ssh = this.actions.getSshSession();
+    if (!ssh) return;
+    const parts = trimmed.split(/\s+/);
+    const sub = parts[1];
+
+    if (!sub) {
+      this.actions.openFiles(cwd);
+      this.pushOutput("[SFTP] Abrindo Gerenciador SFTP remoto...", "info");
+      this.actions.requestRender();
+      return;
+    }
+
+    try {
+      if (sub === "ls") {
+        const dir = parts[2] ? (parts[2].startsWith("/") ? parts[2] : `${cwd.replace(/\/+$/, "")}/${parts[2]}`) : cwd;
+        const list = await ssh.listDir(dir);
+        this.pushOutput(list.map((e) => `${e.mode} ${String(e.size).padStart(8)} ${e.name}${e.type === "dir" ? "/" : ""}`).join("\n") || "(vazio)", "normal");
+      } else if (sub === "get" && parts[2]) {
+        const remote = parts[2].startsWith("/") ? parts[2] : `${cwd.replace(/\/+$/, "")}/${parts[2]}`;
+        const baseName = path.posix.basename(remote);
+        if (this.isNativeLinux) {
+          const localDest = parts[3] ? path.resolve(this.nativeCwd, parts[3]) : path.join(this.nativeCwd, baseName);
+          await ssh.sftpDownloadToHost(remote, localDest);
+          this.pushOutput(`[SFTP] Baixado ${remote} -> ${localDest}`, "info");
+        } else {
+          const content = await ssh.readFile(remote);
+          const vfsDest = parts[3] ? parts[3] : `${this.kernel.homeDir}/Downloads/${baseName}`;
+          this.kernel.vfs.writeFile(vfsDest, content, this.kernel.config.username);
+          this.pushOutput(`[SFTP] Baixado ${remote} -> VFS:${vfsDest} (${content.length} bytes)`, "info");
+        }
+      } else if (sub === "put" && parts[2]) {
+        const localSrc = parts[2];
+        const baseName = path.basename(localSrc);
+        const remoteDest = parts[3]
+          ? (parts[3].startsWith("/") ? parts[3] : `${cwd.replace(/\/+$/, "")}/${parts[3]}`)
+          : `${cwd.replace(/\/+$/, "")}/${baseName}`;
+        if (this.isNativeLinux) {
+          await ssh.sftpUploadFromHost(path.resolve(this.nativeCwd, localSrc), remoteDest);
+          this.pushOutput(`[SFTP] Enviado ${localSrc} -> ${remoteDest}`, "info");
+        } else {
+          const vfsPath = localSrc.startsWith("/") ? localSrc : `${this.shell.cwd}/${localSrc}`;
+          const content = this.kernel.vfs.readFile(vfsPath);
+          await ssh.writeFile(remoteDest, content);
+          this.pushOutput(`[SFTP] Enviado VFS:${vfsPath} -> ${remoteDest} (${content.length} bytes)`, "info");
+        }
+      } else {
+        this.pushOutput("Uso SFTP: sftp ls [dir] | sftp get <remoto> [local] | sftp put <local> [remoto]", "info");
+      }
+    } catch (err) {
+      this.pushOutput(`[SFTP erro] ${(err as Error).message}`, "error");
+    }
+    this.actions.requestRender();
+  }
+
+  private async executeNativeLinuxCommand(cmd: string): Promise<void> {
+    const trimmed = cmd.trim();
+    if (!trimmed) return;
+    if (trimmed === "clear") {
+      this.lines = [];
+      this.scrollOffset = 0;
+      this.actions.requestRender();
+      return;
+    }
+    if (trimmed === "exit") {
+      this.actions.closeWindow(this.windowIdGetter());
+      return;
+    }
+    if (trimmed === "store") {
+      this.actions.openStore();
+      return;
+    }
+    if (trimmed === "ssh" || trimmed.startsWith("ssh ") || trimmed === "sftp" || trimmed.startsWith("sftp ")) {
+      const target = trimmed.split(/\s+/)[1] ?? "";
+      const [u, h] = target.includes("@") ? target.split("@") : ["", target];
+      this.actions.openSshConnector({ username: h ? u : undefined, host: h || u || undefined, port: 22 });
+      return;
+    }
+
+    try {
+      if (trimmed === "cd" || trimmed.startsWith("cd ")) {
+        const arg = trimmed === "cd" ? os.homedir() : trimmed.slice(3).trim();
+        const { stdout } = await execFileAsync("bash", ["-lc", `cd ${posixShellQuote(this.nativeCwd)} && cd ${posixShellQuote(arg)} && pwd`], { timeout: 10_000 });
+        if (stdout.trim()) this.nativeCwd = stdout.trim();
+      } else {
+        const { stdout, stderr } = await execFileAsync("bash", ["-lic", `cd ${posixShellQuote(this.nativeCwd)} && ${trimmed}`], {
+          timeout: 60_000,
+          maxBuffer: 2 * 1024 * 1024,
+        });
+        if (stdout) this.pushOutput(stdout, "normal");
+        if (stderr) this.pushOutput(stderr, "error");
+      }
+    } catch (err) {
+      const e = err as { stdout?: string; stderr?: string; message?: string };
+      if (e.stdout) this.pushOutput(e.stdout, "normal");
+      this.pushOutput(e.stderr || e.message || "Erro ao executar comando", "error");
+    }
+    this.actions.requestRender();
+  }
+
   public onKey(ev: KeyEvent): void {
     // Forward all keystrokes directly into the embedded remote PTY!
     if (this.ptyHandle) {
@@ -338,6 +468,14 @@ export class TerminalApp implements WindowApp {
           this.shell.history.push(cmd.trim());
         }
         void this.executeRemoteCommand(cmd);
+        return;
+      }
+
+      if (this.isNativeLinux) {
+        if (cmd.trim() && this.shell.history[this.shell.history.length - 1] !== cmd.trim()) {
+          this.shell.history.push(cmd.trim());
+        }
+        void this.executeNativeLinuxCommand(cmd);
         return;
       }
 

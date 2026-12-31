@@ -47,6 +47,7 @@ chroot "${CHROOT_DIR}" /bin/bash -c "
     network-manager \
     wpasupplicant \
     openssh-client \
+    openssh-server \
     sudo \
     ca-certificates \
     curl \
@@ -102,6 +103,7 @@ cat > "${CHROOT_DIR}/usr/local/bin/pocketos-xsession" <<'EOF'
 #!/usr/bin/env bash
 export TERM=xterm-256color
 export COLORTERM=truecolor
+export POCKETOS_NATIVE=1
 if [[ -f /etc/default/pocketos ]]; then
   source /etc/default/pocketos
 fi
@@ -115,6 +117,7 @@ chmod +x "${CHROOT_DIR}/usr/local/bin/pocketos-xsession"
 cat > "${CHROOT_DIR}/usr/local/bin/pocketos-launch" <<'EOF'
 #!/usr/bin/env bash
 export COLORTERM=truecolor
+export POCKETOS_NATIVE=1
 if [[ -f /etc/default/pocketos ]]; then
   source /etc/default/pocketos
 fi

@@ -23,6 +23,7 @@ export interface LocaleStrings {
   menuFiles: string;
   menuTerminal: string;
   menuBrowser: string;
+  menuStore: string;
   menuSysMon: string;
   menuSettings: string;
   menuReboot: string;
@@ -31,6 +32,7 @@ export interface LocaleStrings {
   iconFiles: string;
   iconTerminal: string;
   iconBrowser: string;
+  iconStore: string;
   iconSysMon: string;
   iconSettings: string;
   settingsTitle: string;
@@ -60,6 +62,7 @@ const DICTIONARIES: Record<LocaleId, LocaleStrings> = {
     menuFiles: "> Arquivos (Files)",
     menuTerminal: "> Terminal (Ctrl+Alt+T)",
     menuBrowser: "> PocketBrave (Web)",
+    menuStore: "> PocketStore (APT)",
     menuSysMon: "> Monitor de Sistema",
     menuSettings: "> Configuracoes / Idioma",
     menuReboot: "* Reiniciar para BIOS",
@@ -68,6 +71,7 @@ const DICTIONARIES: Record<LocaleId, LocaleStrings> = {
     iconFiles: "Arquivos",
     iconTerminal: "Terminal",
     iconBrowser: "PocketBrave",
+    iconStore: "PocketStore",
     iconSysMon: "SysMon",
     iconSettings: "Config",
     settingsTitle: "Configuracoes do PocketOS",
@@ -95,6 +99,7 @@ const DICTIONARIES: Record<LocaleId, LocaleStrings> = {
     menuFiles: "> Files Manager",
     menuTerminal: "> Terminal (Ctrl+Alt+T)",
     menuBrowser: "> PocketBrave (Web)",
+    menuStore: "> PocketStore (APT)",
     menuSysMon: "> System Monitor",
     menuSettings: "> Settings / Language",
     menuReboot: "* Reboot to BIOS",
@@ -103,6 +108,7 @@ const DICTIONARIES: Record<LocaleId, LocaleStrings> = {
     iconFiles: "Files",
     iconTerminal: "Terminal",
     iconBrowser: "PocketBrave",
+    iconStore: "PocketStore",
     iconSysMon: "SysMon",
     iconSettings: "Settings",
     settingsTitle: "PocketOS Settings",

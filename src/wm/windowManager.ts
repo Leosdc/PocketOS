@@ -3,6 +3,7 @@ import { EditorApp } from "../apps/editorApp.js";
 import { FilesApp } from "../apps/filesApp.js";
 import { SettingsApp } from "../apps/settingsApp.js";
 import { SshConnectorApp } from "../apps/sshApp.js";
+import { StoreApp } from "../apps/storeApp.js";
 import { SystemMonitorApp } from "../apps/sysmonApp.js";
 import { TerminalApp } from "../apps/terminalApp.js";
 import { t } from "../i18n/i18n.js";
@@ -77,6 +78,7 @@ export class WindowManager {
       openFiles: (dirPath) => this.openFiles(dirPath),
       openEditor: (filePath) => this.openEditor(filePath),
       openBrowser: (url) => this.openBrowser(url),
+      openStore: () => this.openStore(),
       openSshConnector: (prefill) => this.openSshConnector(prefill),
       openSysMon: () => this.openSysMon(),
       openSettings: () => this.openSettings(),
@@ -211,8 +213,9 @@ export class WindowManager {
       { id: "app:files", label: tr.iconFiles, glyph: "[DIR ]", kind: "app", target: "files", x: 3, y: 6 },
       { id: "app:terminal", label: tr.iconTerminal, glyph: "[ >_ ]", kind: "app", target: "terminal", x: 3, y: 10 },
       { id: "app:browser", label: tr.iconBrowser, glyph: "[WEB ]", kind: "app", target: "browser", x: 3, y: 14 },
-      { id: "app:sysmon", label: tr.iconSysMon, glyph: "[CPU ]", kind: "app", target: "sysmon", x: 3, y: 18 },
-      { id: "app:settings", label: tr.iconSettings, glyph: "[CFG ]", kind: "app", target: "settings", x: 3, y: 22 },
+      { id: "app:store", label: tr.iconStore, glyph: "[PKG ]", kind: "app", target: "store", x: 3, y: 18 },
+      { id: "app:sysmon", label: tr.iconSysMon, glyph: "[CPU ]", kind: "app", target: "sysmon", x: 3, y: 22 },
+      { id: "app:settings", label: tr.iconSettings, glyph: "[CFG ]", kind: "app", target: "settings", x: 3, y: 26 },
     ];
 
     if (this.sshSession && this.sshSession.isConnected) {
@@ -343,6 +346,11 @@ export class WindowManager {
     this.spawnWindow(app, "pocket-brave", 42, 82, 24);
   }
 
+  private openStore(): void {
+    const app = new StoreApp(this.kernel, this.actions);
+    this.spawnWindow(app, "pocket-store", 22, 72, 20);
+  }
+
   private openSshConnector(prefill?: { host?: string; username?: string; port?: number }): void {
     const app = new SshConnectorApp(this.actions, prefill);
     this.spawnWindow(app, "ssh-gui", 18, 66, 19);
@@ -408,6 +416,7 @@ export class WindowManager {
       { label: tr.menuFiles, action: () => this.openFiles() },
       { label: tr.menuTerminal, action: () => this.openTerminal() },
       { label: tr.menuBrowser, action: () => this.openBrowser() },
+      { label: tr.menuStore, action: () => this.openStore() },
       { label: tr.menuSysMon, action: () => this.openSysMon() },
       { label: tr.menuSettings, action: () => this.openSettings() },
       { label: tr.menuReboot, action: () => this.finish("reboot") },
@@ -669,6 +678,7 @@ export class WindowManager {
       if (ic.target === "ssh") this.openSshConnector();
       else if (ic.target === "terminal") this.openTerminal();
       else if (ic.target === "browser") this.openBrowser();
+      else if (ic.target === "store") this.openStore();
       else if (ic.target === "files") this.openFiles();
       else if (ic.target === "sysmon") this.openSysMon();
       else if (ic.target === "settings") this.openSettings();

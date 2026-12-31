@@ -327,6 +327,26 @@ export class SshSession {
     });
   }
 
+  public async sftpDownloadToHost(remotePath: string, localHostPath: string): Promise<void> {
+    if (!this.connected || !this.sftp) throw new Error("Sessao SFTP desconectada.");
+    return new Promise<void>((resolve, reject) => {
+      this.sftp!.fastGet(remotePath, localHostPath, (err) => {
+        if (err) reject(new Error(err.message));
+        else resolve();
+      });
+    });
+  }
+
+  public async sftpUploadFromHost(localHostPath: string, remotePath: string): Promise<void> {
+    if (!this.connected || !this.sftp) throw new Error("Sessao SFTP desconectada.");
+    return new Promise<void>((resolve, reject) => {
+      this.sftp!.fastPut(localHostPath, remotePath, (err) => {
+        if (err) reject(new Error(err.message));
+        else resolve();
+      });
+    });
+  }
+
   public async mkdir(remotePath: string): Promise<void> {
     if (!this.connected || !this.sftp) throw new Error("Sessao SSH desconectada.");
     return new Promise<void>((resolve, reject) => {

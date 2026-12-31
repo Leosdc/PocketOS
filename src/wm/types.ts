@@ -48,6 +48,7 @@ export interface DesktopActions {
   openFiles(dirPath?: string): void;
   openEditor(filePath: string): void;
   openBrowser(url?: string): void;
+  openStore(): void;
   openSshConnector(prefill?: { host?: string; username?: string; port?: number }): void;
   openSysMon(): void;
   openSettings(): void;
