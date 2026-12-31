@@ -142,7 +142,7 @@ export class BrowserApp implements WindowApp {
     };
   }
 
-  public async navigate(rawTarget: string, pushHistory = true): Promise<void> {
+  public async navigate(rawTarget: string, pushHistory = true, redirectDepth = 0): Promise<void> {
     let target: string;
     try {
       target = normalizeUserUrl(rawTarget);
@@ -180,6 +180,20 @@ export class BrowserApp implements WindowApp {
       const res = await fetchUrl(target);
       this.urlInput = res.url;
       const isHtml = res.contentType.includes("html") || res.body.trimStart().startsWith("<");
+
+      // Follow <meta http-equiv="refresh" content="0; url=..."> redirects safely (max 3 hops)
+      if (isHtml && redirectDepth < 3) {
+        const metaRefresh = res.body.match(
+          /<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]+content\s*=\s*["'][^"']*url\s*=\s*([^"'\s>]+)/i,
+        );
+        if (metaRefresh?.[1]) {
+          const nextUrl = new URL(metaRefresh[1], res.url).toString();
+          if (nextUrl !== res.url) {
+            await this.navigate(nextUrl, false, redirectDepth + 1);
+            return;
+          }
+        }
+      }
 
       if (isHtml) {
         this.page = parseHtmlToDocument(res.body, res.url, this.shieldsEnabled);

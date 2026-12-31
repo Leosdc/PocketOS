@@ -33,6 +33,10 @@ describe("PocketBrave HTTP & Shields HTML Parser", () => {
     assert.equal(normalizeUserUrl("debian.org"), "https://debian.org/");
     assert.equal(normalizeUserUrl("https://example.com/test"), "https://example.com/test");
     assert.equal(normalizeUserUrl("pocket://home"), "pocket://home");
+    assert.equal(
+      normalizeUserUrl("https://duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.letras.mus.br%2Fteste"),
+      "https://www.letras.mus.br/teste",
+    );
     assert.match(normalizeUserUrl("linux debian terminal"), /^https:\/\/lite\.duckduckgo\.com\/lite\/\?q=/);
     assert.throws(() => normalizeUserUrl("file:///C:/Windows/win.ini"), /Protocolo bloqueado/);
     assert.throws(() => normalizeUserUrl("javascript:alert(1)"), /Protocolo bloqueado/);

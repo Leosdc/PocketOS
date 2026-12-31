@@ -1,4 +1,4 @@
-import { sanitizeTerminalText } from "./httpClient.js";
+import { sanitizeTerminalText, unwrapRedirectUrl } from "./httpClient.js";
 
 export interface InlineLink {
   index: number;
@@ -116,7 +116,7 @@ function resolveHref(href: string, baseUrl: string): string | null {
   try {
     const resolved = new URL(clean, baseUrl);
     if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return null;
-    return resolved.toString();
+    return unwrapRedirectUrl(resolved.toString());
   } catch {
     return null;
   }

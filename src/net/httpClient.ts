@@ -27,6 +27,25 @@ export function sanitizeTerminalText(text: string): string {
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
 }
 
+export function unwrapRedirectUrl(urlStr: string): string {
+  try {
+    const parsed = new URL(urlStr);
+    // DuckDuckGo Lite click redirector: https://duckduckgo.com/l/?uddg=https%3A%2F%2F...
+    if (parsed.hostname.endsWith("duckduckgo.com") && parsed.pathname.startsWith("/l/")) {
+      const target = parsed.searchParams.get("uddg");
+      if (target && /^https?:\/\//i.test(target)) return target;
+    }
+    // Google redirector: https://www.google.com/url?q=https://...
+    if (parsed.hostname.includes("google.") && parsed.pathname === "/url") {
+      const target = parsed.searchParams.get("q") || parsed.searchParams.get("url");
+      if (target && /^https?:\/\//i.test(target)) return target;
+    }
+  } catch {
+    // Keep original URL on parse failure
+  }
+  return urlStr;
+}
+
 export function normalizeUserUrl(rawInput: string): string {
   const input = rawInput.trim();
   if (!input) return "pocket://home";
@@ -38,7 +57,8 @@ export function normalizeUserUrl(rawInput: string): string {
   }
 
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(input)) {
-    const parsed = new URL(input);
+    const unwrapped = unwrapRedirectUrl(input);
+    const parsed = new URL(unwrapped);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       throw new Error(`Protocolo bloqueado por seguranca: ${parsed.protocol}`);
     }
@@ -120,7 +140,7 @@ export async function fetchUrl(
     redirect: "follow",
     signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     headers: {
-      "User-Agent": "PocketBrave/1.0 (PocketOS Debian; Terminal; Shields-ON)",
+      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       Accept: "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.8",
       "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
     },
