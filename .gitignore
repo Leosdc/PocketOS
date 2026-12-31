@@ -1,6 +1,7 @@
 # Dependências e Build
 node_modules/
 dist/
+dist-iso/
 coverage/
 
 # Ambiente e Segredos
