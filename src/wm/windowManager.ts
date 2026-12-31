@@ -127,6 +127,7 @@ export class WindowManager {
     }
     this.sshSession?.disconnect();
     this.sshSession = null;
+    for (const w of this.windows) w.app.onClose?.();
     this.unsubEvent?.();
     this.unsubResize?.();
     this.resolveExit?.(reason);
@@ -370,6 +371,7 @@ export class WindowManager {
     if (idx === -1) return;
     const [win] = this.windows.splice(idx, 1);
     if (win) {
+      win.app.onClose?.();
       try {
         this.kernel.killProcess(win.pid);
       } catch {

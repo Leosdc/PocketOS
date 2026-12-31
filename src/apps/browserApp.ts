@@ -1,3 +1,4 @@
+import { CdpBrowserEngine, findChromiumBinary } from "../net/cdpBrowser.js";
 import { fetchBinary, fetchUrl, normalizeUserUrl, sanitizeTerminalText } from "../net/httpClient.js";
 import { FormDefinition, InlineLink, PageBlock, ParsedPage, parseHtmlToDocument } from "../net/htmlReader.js";
 import { decodeImageBuffer, HalfBlockCell, renderImageToHalfBlocks, RgbaImage } from "../net/imageRenderer.js";
@@ -61,6 +62,10 @@ export class BrowserApp implements WindowApp {
 
   private shieldsEnabled = true;
   private imagesEnabled = true;
+  private visualMode = findChromiumBinary() !== null;
+  private cdp: CdpBrowserEngine | null = null;
+  private cdpInitPromise: Promise<CdpBrowserEngine | null> | null = null;
+  private cdpFrame: RgbaImage | null = null;
   private totalBlockedSession = 0;
   private history: string[] = ["pocket://home"];
   private historyIdx = 0;
@@ -85,6 +90,52 @@ export class BrowserApp implements WindowApp {
     if (initialUrl && initialUrl.trim()) {
       void this.navigate(initialUrl, true);
     }
+  }
+
+  public onClose(): void {
+    this.cdp?.close();
+    this.cdp = null;
+    this.cdpInitPromise = null;
+  }
+
+  private async ensureCdp(): Promise<CdpBrowserEngine | null> {
+    if (this.cdp) return this.cdp;
+    if (this.cdpInitPromise) return this.cdpInitPromise;
+    this.cdpInitPromise = (async () => {
+      try {
+        const engine = new CdpBrowserEngine();
+        await engine.launch(960, 620);
+        await engine.setShields(this.shieldsEnabled);
+        this.cdp = engine;
+        return engine;
+      } catch (err) {
+        this.visualMode = false;
+        this.statusLine = `Chromium indisponivel (${(err as Error).message}) - usando modo Texto`;
+        return null;
+      } finally {
+        this.cdpInitPromise = null;
+      }
+    })();
+    return this.cdpInitPromise;
+  }
+
+  private async refreshCdpFrame(): Promise<void> {
+    if (!this.cdp) return;
+    try {
+      const [frame, info] = await Promise.all([this.cdp.captureFrame(), this.cdp.getPageInfo()]);
+      if (frame) this.cdpFrame = frame;
+      if (info.url && info.url !== "about:blank") this.urlInput = info.url;
+      if (info.title) this.page.title = sanitizeTerminalText(info.title);
+    } catch {
+      // Ignore transient capture errors mid-navigation
+    }
+    this.actions.requestRender();
+  }
+
+  private scheduleCdpRefresh(delayMs = 280): void {
+    setTimeout(() => {
+      void this.refreshCdpFrame();
+    }, delayMs);
   }
 
   public getTitle(): string {
@@ -167,8 +218,9 @@ export class BrowserApp implements WindowApp {
 
     if (target === "pocket://home") {
       this.loading = false;
+      this.cdpFrame = null;
       this.page = this.buildHomePage();
-      this.statusLine = `Inicio | Shields: ${this.shieldsEnabled ? "ON" : "OFF"} | Imagens: ${this.imagesEnabled ? "ON" : "OFF"}`;
+      this.statusLine = `Inicio | Shields: ${this.shieldsEnabled ? "ON" : "OFF"} | Motor: ${this.visualMode ? "Chromium Real" : "Texto"}`;
       this.actions.requestRender();
       return;
     }
@@ -176,6 +228,27 @@ export class BrowserApp implements WindowApp {
     this.loading = true;
     this.statusLine = `Conectando a ${target} ...`;
     this.actions.requestRender();
+
+    // Full Chromium Headless CDP visual mode (CSS + JS + WebP/GIF/PNG/JPEG)
+    if (this.visualMode) {
+      try {
+        const engine = await this.ensureCdp();
+        if (engine) {
+          await engine.navigate(target);
+          await this.refreshCdpFrame();
+          this.statusLine = `Chromium CDP | Shields: ${this.shieldsEnabled ? "ON" : "OFF"} | Clique/digite/role direto no site!`;
+          this.loading = false;
+          this.actions.requestRender();
+          this.scheduleCdpRefresh(900);
+          return;
+        }
+      } catch (err) {
+        this.statusLine = `Erro CDP: ${(err as Error).message}`;
+        this.loading = false;
+        this.actions.requestRender();
+        return;
+      }
+    }
 
     try {
       const res = await fetchUrl(target);
@@ -494,14 +567,14 @@ export class BrowserApp implements WindowApp {
       bg: theme.windowBg,
       bold: true,
     });
-    buf.drawText(rect.x + 33, rect.y, this.imagesEnabled ? "[Img: ON ]" : "[Img: OFF]", {
-      fg: this.imagesEnabled ? theme.success : theme.mutedFg,
+    buf.drawText(rect.x + 33, rect.y, this.visualMode ? "[Vis: Real]" : "[Vis: Text]", {
+      fg: this.visualMode ? theme.success : theme.accent,
       bg: theme.windowBg,
       bold: true,
     });
 
     if (this.loading) {
-      buf.drawText(rect.x + 44, rect.y, "Carregando...", { fg: theme.warning, bg: theme.windowBg, bold: true });
+      buf.drawText(rect.x + 45, rect.y, "Carregando...", { fg: theme.warning, bg: theme.windowBg, bold: true });
     }
 
     // Row 1: URL bar
@@ -521,6 +594,23 @@ export class BrowserApp implements WindowApp {
     const bodyY = rect.y + 2;
     const bodyH = Math.max(1, rect.h - 3);
     const innerW = Math.max(16, rect.w - 2);
+
+    // Full-window TrueColor 24-bit Chromium screenshot mode!
+    if (this.visualMode && this.cdpFrame && this.urlInput !== "pocket://home") {
+      const rendered = renderImageToHalfBlocks(this.cdpFrame, rect.w, bodyH, theme.surfaceBg);
+      for (let row = 0; row < rendered.rows && row < bodyH; row++) {
+        const line = rendered.cells[row]!;
+        for (let col = 0; col < line.length && col < rect.w; col++) {
+          const cell = line[col]!;
+          buf.setCell(rect.x + col, bodyY + row, "▀", { fg: cell.fg, bg: cell.bg });
+        }
+      }
+      const footY = rect.y + rect.h - 1;
+      buf.fillRect({ x: rect.x, y: footY, w: rect.w, h: 1 }, { fg: theme.mutedFg, bg: theme.windowBg });
+      buf.drawText(rect.x + 1, footY, this.statusLine, { fg: theme.mutedFg, bg: theme.windowBg }, rect.w - 2);
+      return;
+    }
+
     this.lastRows = this.buildRenderedRows(rect.w, theme.surfaceBg);
 
     const maxScroll = Math.max(0, this.lastRows.length - bodyH);
@@ -646,6 +736,29 @@ export class BrowserApp implements WindowApp {
       return;
     }
 
+    // Forward typing directly into live Chromium page in Visual mode
+    if (this.visualMode && this.cdp && this.urlInput !== "pocket://home") {
+      if (ev.name === "enter") {
+        void this.cdp.sendSpecialKey("Enter", "Enter", 13).then(() => {
+          this.scheduleCdpRefresh(350);
+          this.scheduleCdpRefresh(1100);
+        });
+      } else if (ev.name === "backspace") {
+        void this.cdp.sendSpecialKey("Backspace", "Backspace", 8).then(() => this.scheduleCdpRefresh(150));
+      } else if (ev.name === "tab") {
+        void this.cdp.sendSpecialKey("Tab", "Tab", 9).then(() => this.scheduleCdpRefresh(150));
+      } else if (ev.name === "escape") {
+        void this.cdp.sendSpecialKey("Escape", "Escape", 27).then(() => this.scheduleCdpRefresh(150));
+      } else if (ev.name === "up") {
+        void this.cdp.scrollAt(0.5, 0.5, -180).then(() => this.scheduleCdpRefresh(150));
+      } else if (ev.name === "down") {
+        void this.cdp.scrollAt(0.5, 0.5, 180).then(() => this.scheduleCdpRefresh(150));
+      } else if (ev.char && !ev.ctrl && !ev.alt) {
+        void this.cdp.sendText(ev.char).then(() => this.scheduleCdpRefresh(120));
+      }
+      return;
+    }
+
     if (ev.name === "up") this.scrollRow = Math.max(0, this.scrollRow - 1);
     else if (ev.name === "down") this.scrollRow += 1;
     else if (ev.name === "pageup") this.scrollRow = Math.max(0, this.scrollRow - 8);
@@ -658,6 +771,14 @@ export class BrowserApp implements WindowApp {
 
   public onMouse(ev: MouseEvent, localX: number, localY: number, rect: Rect): void {
     if (ev.action === "scroll") {
+      if (this.visualMode && this.cdp && this.urlInput !== "pocket://home") {
+        const dy = (ev.scrollDelta ?? 0) > 0 ? 240 : -240;
+        const bodyH = Math.max(1, rect.h - 3);
+        const nx = localX / Math.max(1, rect.w);
+        const ny = Math.max(0, (localY - 2) / bodyH);
+        void this.cdp.scrollAt(nx, ny, dy).then(() => this.scheduleCdpRefresh(160));
+        return;
+      }
       const delta = (ev.scrollDelta ?? 0) > 0 ? 3 : -3;
       this.scrollRow = Math.max(0, this.scrollRow + delta);
       return;
@@ -697,10 +818,12 @@ export class BrowserApp implements WindowApp {
         void this.navigate("pocket://home", true);
       } else if (localX >= 18 && localX <= 31) {
         this.shieldsEnabled = !this.shieldsEnabled;
-        void this.navigate(this.page.url, false);
-      } else if (localX >= 33 && localX <= 42) {
-        this.imagesEnabled = !this.imagesEnabled;
-        if (this.imagesEnabled) this.loadPageImages();
+        void this.cdp?.setShields(this.shieldsEnabled);
+        void this.navigate(this.urlInput, false);
+      } else if (localX >= 33 && localX <= 43) {
+        this.visualMode = !this.visualMode;
+        if (!this.visualMode) this.cdpFrame = null;
+        if (this.urlInput !== "pocket://home") void this.navigate(this.urlInput, false);
       }
       return;
     }
@@ -714,6 +837,19 @@ export class BrowserApp implements WindowApp {
     }
 
     this.editingUrl = false;
+
+    // Body click in live Chromium Visual mode -> real pixel click!
+    if (this.visualMode && this.cdp && this.urlInput !== "pocket://home" && localY >= 2 && localY < rect.h - 1) {
+      const bodyH = Math.max(1, rect.h - 3);
+      const nx = localX / Math.max(1, rect.w);
+      const ny = (localY - 2) / bodyH;
+      this.statusLine = "Clicando na pagina...";
+      void this.cdp.clickAt(nx, ny).then(() => {
+        this.scheduleCdpRefresh(280);
+        this.scheduleCdpRefresh(1000);
+      });
+      return;
+    }
 
     // Body hit testing (links, inputs, buttons)
     if (localY >= 2 && localY < rect.h - 1) {

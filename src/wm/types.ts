@@ -10,6 +10,7 @@ export interface WindowApp {
   onKey(ev: KeyEvent): void;
   onMouse(ev: MouseEvent, localX: number, localY: number, rect: Rect): void;
   onTick?(): void;
+  onClose?(): void;
 }
 
 export interface WindowInstance {
