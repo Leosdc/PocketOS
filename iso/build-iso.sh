@@ -60,6 +60,7 @@ chroot "${CHROOT_DIR}" /bin/bash -c "
     xinit \
     xterm \
     fonts-dejavu-core \
+    whiptail \
     kbd \
     locales \
     gdisk \

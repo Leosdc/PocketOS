@@ -2,9 +2,9 @@
 set -euo pipefail
 
 # ==============================================================================
-# PocketOS 1.0 — Bilingual Disk Installer (Portugues Brasil / English US)
-# Installs PocketOS (Debian 12 + Node 22 + Chromium + PocketOS) to a local disk
-# Supports hybrid UEFI + Legacy BIOS via GPT + GRUB2.
+# PocketOS 1.0 — Interactive TUI Disk Installer (PT-BR / EN-US)
+# Uses whiptail (Newt) with PocketOS theme, disk picker, masked password,
+# confirmation dialog, and live progress gauge (GPT UEFI + Legacy BIOS).
 # ==============================================================================
 
 if [[ $EUID -ne 0 ]]; then
@@ -12,148 +12,213 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
-clear
-echo "============================================================"
-echo "          PocketOS 1.0 — Disk Installer / Instalador        "
-echo "============================================================"
-echo "  1) Portugues (Brasil)"
-echo "  2) English (US)"
-echo "------------------------------------------------------------"
-read -rp "Escolha / Choose [1-2]: " LANG_CHOICE
+export NEWT_COLORS='
+root=white,black
+window=white,black
+border=red,black
+shadow=black,black
+title=brightred,black
+button=white,red
+actbutton=black,white
+compactbutton=white,black
+listbox=white,black
+actlistbox=black,red
+entry=white,blue
+textbox=white,black
+'
 
-if [[ "${LANG_CHOICE}" == "2" ]]; then
-  LOCALE="en-US"
-  MSG_DISKS="Available disks:"
-  MSG_SELECT_DISK="Target disk (e.g. /dev/sda or /dev/nvme0n1): "
-  MSG_WARN="WARNING: ALL DATA ON %s WILL BE PERMANENTLY ERASED!"
-  MSG_CONFIRM="Type YES to confirm erasing the disk: "
-  MSG_HOST="System hostname [pocketos]: "
-  MSG_USER="Linux username [pocket]: "
-  MSG_PASS="Password for user: "
-  MSG_PART="Partitioning disk (GPT: BIOS Boot + EFI + ext4)..."
-  MSG_COPY="Copying PocketOS system to disk..."
-  MSG_GRUB="Installing GRUB2 bootloader (UEFI + BIOS)..."
-  MSG_DONE="Installation complete! Remove the ISO/USB and reboot."
+TITLE="PocketOS 1.0 — Installer / Instalador"
+
+# 1. Language picker
+LOCALE=$(whiptail --title "${TITLE}" --nocancel \
+  --menu "Selecione o idioma / Select installation language:" 12 60 2 \
+  "pt-BR" "Portugues (Brasil)" \
+  "en-US" "English (US)" \
+  3>&1 1>&2 2>&3)
+
+if [[ "${LOCALE}" == "en-US" ]]; then
+  T_DISK="Select Target Disk"
+  M_DISK="Choose the disk where PocketOS 1.0 will be installed:"
+  M_NODISK="No available disks found!"
+  T_HOST="System Hostname"
+  M_HOST="Enter the hostname for this computer:"
+  T_USER="Create Linux User"
+  M_USER="Enter your username:"
+  T_PASS="User Password"
+  M_PASS="Enter password for user:"
+  T_CONFIRM="Confirm Installation"
+  M_CONFIRM="WARNING: ALL DATA ON %s WILL BE ERASED!\n\nSummary:\n  Disk:     %s\n  Language: %s\n  Hostname: %s\n  User:     %s\n\nProceed with installation?"
+  M_ABORT="Installation cancelled by user."
+  T_PROG="Installing PocketOS 1.0"
+  S_PART="Partitioning disk (GPT: BIOS Boot + EFI + ext4)..."
+  S_FMT="Formatting EFI (FAT32) and Root (ext4)..."
+  S_COPY="Copying PocketOS system to disk (this may take a moment)..."
+  S_CFG="Configuring user, language and initramfs..."
+  S_GRUB="Installing GRUB2 bootloader (UEFI + Legacy BIOS)..."
+  S_DONE="Finalizing installation..."
+  T_FINISH="Installation Complete!"
+  M_FINISH="PocketOS 1.0 has been installed successfully!\n\nRemove the ISO/USB and reboot now?"
 else
-  LOCALE="pt-BR"
-  MSG_DISKS="Discos disponiveis:"
-  MSG_SELECT_DISK="Disco de destino (ex.: /dev/sda ou /dev/nvme0n1): "
-  MSG_WARN="AVISO: TODOS OS DADOS EM %s SERAO APAGADOS PERMANENTEMENTE!"
-  MSG_CONFIRM="Digite SIM para confirmar a formatacao do disco: "
-  MSG_HOST="Hostname do sistema [pocketos]: "
-  MSG_USER="Usuario Linux [pocket]: "
-  MSG_PASS="Senha do usuario: "
-  MSG_PART="Particionando disco (GPT: BIOS Boot + EFI + ext4)..."
-  MSG_COPY="Copiando sistema PocketOS para o disco..."
-  MSG_GRUB="Instalando bootloader GRUB2 (UEFI + BIOS)..."
-  MSG_DONE="Instalacao concluida! Remova a ISO/USB e reinicie o PC."
+  T_DISK="Selecionar Disco de Destino"
+  M_DISK="Escolha o disco onde o PocketOS 1.0 sera instalado:"
+  M_NODISK="Nenhum disco disponivel foi encontrado!"
+  T_HOST="Hostname do Sistema"
+  M_HOST="Informe o nome (hostname) deste computador:"
+  T_USER="Criar Usuario Linux"
+  M_USER="Informe o nome do usuario:"
+  T_PASS="Senha do Usuario"
+  M_PASS="Digite a senha para o usuario:"
+  T_CONFIRM="Confirmar Instalacao"
+  M_CONFIRM="AVISO: TODOS OS DADOS EM %s SERAO APAGADOS!\n\nResumo:\n  Disco:    %s\n  Idioma:   %s\n  Hostname: %s\n  Usuario:  %s\n\nDeseja iniciar a instalacao?"
+  M_ABORT="Instalacao cancelada pelo usuario."
+  T_PROG="Instalando PocketOS 1.0"
+  S_PART="Particionando disco (GPT: BIOS Boot + EFI + ext4)..."
+  S_FMT="Formatando particoes EFI (FAT32) e Raiz (ext4)..."
+  S_COPY="Copiando sistema PocketOS para o disco (aguarde)..."
+  S_CFG="Configurando usuario, idioma e initramfs..."
+  S_GRUB="Instalando bootloader GRUB2 (UEFI + Legacy BIOS)..."
+  S_DONE="Finalizando instalacao..."
+  T_FINISH="Instalacao Concluida!"
+  M_FINISH="PocketOS 1.0 foi instalado com sucesso no disco!\n\nRemova a ISO/USB e deseja reiniciar agora?"
 fi
 
-echo ""
-echo "${MSG_DISKS}"
-lsblk -d -o NAME,SIZE,MODEL,TRAN | grep -v "loop\|sr0"
-echo ""
-read -rp "${MSG_SELECT_DISK}" TARGET_DISK
+# 2. Build interactive disk menu from lsblk
+DISK_ITEMS=()
+while read -r name size model; do
+  [[ -z "${name}" ]] && continue
+  DISK_ITEMS+=("/dev/${name}" "${size} ${model:-Disk}")
+done < <(lsblk -dn -o NAME,SIZE,MODEL | grep -Ev '^(loop|sr|ram|zram)')
 
-if [[ ! -b "${TARGET_DISK}" ]]; then
-  echo "Invalid block device: ${TARGET_DISK}"
+if [[ ${#DISK_ITEMS[@]} -eq 0 ]]; then
+  whiptail --title "${TITLE}" --msgbox "${M_NODISK}" 8 52
   exit 1
 fi
 
-printf "\n${MSG_WARN}\n" "${TARGET_DISK}"
-read -rp "${MSG_CONFIRM}" CONFIRM
-if [[ "${CONFIRM}" != "SIM" && "${CONFIRM}" != "YES" ]]; then
-  echo "Aborted / Cancelado."
+TARGET_DISK=$(whiptail --title "${T_DISK}" --menu "${M_DISK}" 15 64 6 "${DISK_ITEMS[@]}" 3>&1 1>&2 2>&3) || {
+  echo "${M_ABORT}"
+  exit 0
+}
+
+# 3. Hostname, Username & Password
+NEW_HOST=$(whiptail --title "${T_HOST}" --inputbox "${M_HOST}" 10 56 "pocketos" 3>&1 1>&2 2>&3) || exit 0
+NEW_HOST="${NEW_HOST:-pocketos}"
+
+NEW_USER=$(whiptail --title "${T_USER}" --inputbox "${M_USER}" 10 56 "pocket" 3>&1 1>&2 2>&3) || exit 0
+NEW_USER="${NEW_USER:-pocket}"
+
+NEW_PASS=$(whiptail --title "${T_PASS}" --passwordbox "${M_PASS} (${NEW_USER})" 10 56 3>&1 1>&2 2>&3) || exit 0
+NEW_PASS="${NEW_PASS:-pocket}"
+
+# 4. Confirmation dialog (defaults to NO for safety)
+CONFIRM_TEXT=$(printf "${M_CONFIRM}" "${TARGET_DISK}" "${TARGET_DISK}" "${LOCALE}" "${NEW_HOST}" "${NEW_USER}")
+if ! whiptail --title "${T_CONFIRM}" --defaultno --yesno "${CONFIRM_TEXT}" 15 64; then
+  echo "${M_ABORT}"
   exit 0
 fi
 
-read -rp "${MSG_HOST}" NEW_HOST
-NEW_HOST="${NEW_HOST:-pocketos}"
-
-read -rp "${MSG_USER}" NEW_USER
-NEW_USER="${NEW_USER:-pocket}"
-
-read -rsp "${MSG_PASS}" NEW_PASS
-echo ""
-
-# Determine partition suffix (nvme0n1p1 vs sda1)
 PART_PREFIX="${TARGET_DISK}"
 if [[ "${TARGET_DISK}" =~ [0-9]$ ]]; then
   PART_PREFIX="${TARGET_DISK}p"
 fi
 
-echo "${MSG_PART}"
-wipefs -af "${TARGET_DISK}"
-sgdisk --zap-all "${TARGET_DISK}"
-sgdisk -n 1:0:+2M -t 1:ef02 -c 1:"BIOS-Boot" "${TARGET_DISK}"
-sgdisk -n 2:0:+256M -t 2:ef00 -c 2:"EFI-System" "${TARGET_DISK}"
-sgdisk -n 3:0:0 -t 3:8300 -c 3:"PocketOS-Root" "${TARGET_DISK}"
-partprobe "${TARGET_DISK}"
-sleep 2
-
-mkfs.fat -F32 "${PART_PREFIX}2"
-mkfs.ext4 -F -L POCKETOS "${PART_PREFIX}3"
-
 MOUNT_DIR="/mnt/pocketos-install"
-mkdir -p "${MOUNT_DIR}"
-mount "${PART_PREFIX}3" "${MOUNT_DIR}"
-mkdir -p "${MOUNT_DIR}/boot/efi"
-mount "${PART_PREFIX}2" "${MOUNT_DIR}/boot/efi"
+LOG_FILE="/tmp/pocketos-install.log"
+: > "${LOG_FILE}"
 
-echo "${MSG_COPY}"
-rsync -aAX --info=progress2 \
-  --exclude={"/dev/*","/proc/*","/sys/*","/tmp/*","/run/*","/mnt/*","/media/*","/lost+found","/lib/live/*"} \
-  / "${MOUNT_DIR}/"
+# 5. Execute installation with live TUI progress bar
+{
+  echo "XXX"
+  echo "10"
+  echo "${S_PART}"
+  echo "XXX"
+  wipefs -af "${TARGET_DISK}" >>"${LOG_FILE}" 2>&1
+  sgdisk --zap-all "${TARGET_DISK}" >>"${LOG_FILE}" 2>&1
+  sgdisk -n 1:0:+2M -t 1:ef02 -c 1:"BIOS-Boot" "${TARGET_DISK}" >>"${LOG_FILE}" 2>&1
+  sgdisk -n 2:0:+256M -t 2:ef00 -c 2:"EFI-System" "${TARGET_DISK}" >>"${LOG_FILE}" 2>&1
+  sgdisk -n 3:0:0 -t 3:8300 -c 3:"PocketOS-Root" "${TARGET_DISK}" >>"${LOG_FILE}" 2>&1
+  partprobe "${TARGET_DISK}" >>"${LOG_FILE}" 2>&1 || true
+  sleep 2
 
-# Generate fstab
-ROOT_UUID=$(blkid -s UUID -o value "${PART_PREFIX}3")
-EFI_UUID=$(blkid -s UUID -o value "${PART_PREFIX}2")
-cat > "${MOUNT_DIR}/etc/fstab" <<EOF
+  echo "XXX"
+  echo "25"
+  echo "${S_FMT}"
+  echo "XXX"
+  mkfs.fat -F32 "${PART_PREFIX}2" >>"${LOG_FILE}" 2>&1
+  mkfs.ext4 -F -L POCKETOS "${PART_PREFIX}3" >>"${LOG_FILE}" 2>&1
+
+  mkdir -p "${MOUNT_DIR}"
+  mount "${PART_PREFIX}3" "${MOUNT_DIR}"
+  mkdir -p "${MOUNT_DIR}/boot/efi"
+  mount "${PART_PREFIX}2" "${MOUNT_DIR}/boot/efi"
+
+  echo "XXX"
+  echo "45"
+  echo "${S_COPY}"
+  echo "XXX"
+  rsync -aAXx \
+    --exclude={"/dev/*","/proc/*","/sys/*","/tmp/*","/run/*","/mnt/*","/media/*","/cdrom/*","/lost+found","/lib/live/*","/usr/lib/live/*"} \
+    / "${MOUNT_DIR}/" >>"${LOG_FILE}" 2>&1
+
+  echo "XXX"
+  echo "75"
+  echo "${S_CFG}"
+  echo "XXX"
+  ROOT_UUID=$(blkid -s UUID -o value "${PART_PREFIX}3")
+  EFI_UUID=$(blkid -s UUID -o value "${PART_PREFIX}2")
+  cat > "${MOUNT_DIR}/etc/fstab" <<EOF
 UUID=${ROOT_UUID} / ext4 errors=remount-ro 0 1
 UUID=${EFI_UUID} /boot/efi vfat umask=0077 0 1
 EOF
 
-echo "${NEW_HOST}" > "${MOUNT_DIR}/etc/hostname"
-echo "POCKETOS_LANG=${LOCALE}" > "${MOUNT_DIR}/etc/default/pocketos"
+  echo "${NEW_HOST}" > "${MOUNT_DIR}/etc/hostname"
+  echo "POCKETOS_LANG=${LOCALE}" > "${MOUNT_DIR}/etc/default/pocketos"
 
-for fs in dev dev/pts proc sys run; do
-  mount --bind "/${fs}" "${MOUNT_DIR}/${fs}"
-done
+  for fs in dev dev/pts proc sys run; do
+    mount --bind "/${fs}" "${MOUNT_DIR}/${fs}"
+  done
 
-echo "${MSG_GRUB}"
-chroot "${MOUNT_DIR}" /bin/bash -c "
-  set -e
-  if ! id -u '${NEW_USER}' >/dev/null 2>&1; then
-    useradd -m -s /bin/bash -G sudo,input,video '${NEW_USER}'
-  else
-    usermod -aG sudo,input,video '${NEW_USER}'
-  fi
-  echo '${NEW_USER}:${NEW_PASS}' | chpasswd
-  echo '${NEW_USER} ALL=(ALL) NOPASSWD:ALL' > '/etc/sudoers.d/${NEW_USER}'
+  echo "XXX"
+  echo "88"
+  echo "${S_GRUB}"
+  echo "XXX"
+  chroot "${MOUNT_DIR}" /bin/bash -c "
+    set -e
+    if ! id -u '${NEW_USER}' >/dev/null 2>&1; then
+      useradd -m -s /bin/bash -G sudo,input,video '${NEW_USER}'
+    else
+      usermod -aG sudo,input,video '${NEW_USER}'
+    fi
+    echo '${NEW_USER}:${NEW_PASS}' | chpasswd
+    echo '${NEW_USER} ALL=(ALL) NOPASSWD:ALL' > '/etc/sudoers.d/${NEW_USER}'
 
-  # Configure tty1 autologin and launcher for the installed user
-  mkdir -p /etc/systemd/system/getty@tty1.service.d
-  printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --noclear %%I \$TERM\n' '${NEW_USER}' > /etc/systemd/system/getty@tty1.service.d/override.conf
-  if ! grep -q 'pocketos-launch' '/home/${NEW_USER}/.bash_profile' 2>/dev/null; then
-    printf '\nif [[ \"\$(tty)\" == \"/dev/tty1\" ]]; then\n  exec /usr/local/bin/pocketos-launch\nfi\n' >> '/home/${NEW_USER}/.bash_profile'
-  fi
-  chown '${NEW_USER}:${NEW_USER}' '/home/${NEW_USER}/.bash_profile'
+    mkdir -p /etc/systemd/system/getty@tty1.service.d
+    printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --noclear %%I \$TERM\n' '${NEW_USER}' > /etc/systemd/system/getty@tty1.service.d/override.conf
+    if ! grep -q 'pocketos-launch' '/home/${NEW_USER}/.bash_profile' 2>/dev/null; then
+      printf '\nif [[ \"\$(tty)\" == \"/dev/tty1\" ]]; then\n  exec /usr/local/bin/pocketos-launch\nfi\n' >> '/home/${NEW_USER}/.bash_profile'
+    fi
+    chown '${NEW_USER}:${NEW_USER}' '/home/${NEW_USER}/.bash_profile'
 
-  # Remove live-boot hooks so installed disk boots directly as standard Debian
-  rm -f /etc/initramfs-tools/conf.d/live* || true
-  update-initramfs -u -k all
-  grub-install --target=i386-pc --recheck '${TARGET_DISK}' || true
-  grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=PocketOS --removable --recheck || true
-  update-grub
-"
+    rm -f /etc/initramfs-tools/conf.d/live* || true
+    update-initramfs -u -k all
+    grub-install --target=i386-pc --recheck '${TARGET_DISK}' || true
+    grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=PocketOS --removable --recheck || true
+    update-grub
+  " >>"${LOG_FILE}" 2>&1
 
-for fs in run sys proc dev/pts dev; do
-  umount -lf "${MOUNT_DIR}/${fs}" || true
-done
-umount -lf "${MOUNT_DIR}/boot/efi" || true
-umount -lf "${MOUNT_DIR}" || true
+  echo "XXX"
+  echo "98"
+  echo "${S_DONE}"
+  echo "XXX"
+  for fs in run sys proc dev/pts dev; do
+    umount -lf "${MOUNT_DIR}/${fs}" || true
+  done
+  umount -lf "${MOUNT_DIR}/boot/efi" || true
+  umount -lf "${MOUNT_DIR}" || true
 
-echo ""
-echo "============================================================"
-echo " ${MSG_DONE}"
-echo "============================================================"
+  echo "100"
+} | whiptail --title "${T_PROG}" --gauge "${S_PART}" 8 68 0
+
+# 6. Reboot prompt
+if whiptail --title "${T_FINISH}" --yesno "${M_FINISH}" 11 60; then
+  reboot
+fi
