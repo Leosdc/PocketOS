@@ -1,0 +1,26 @@
+# Dependências e Build
+node_modules/
+dist/
+coverage/
+
+# Ambiente e Segredos
+.env
+.env.*
+!.env.example
+
+# Sessão local Antigravity
+.session.json
+
+# Disco virtual e estado local do PocketOS
+.pocketos/
+*.pocketdisk.json
+*.img
+
+# Artefatos SDD em modo fail-safe (repositório sem remoto privado confirmado)
+specs/
+docs/REGISTRY.json
+
+# Logs e arquivos temporários
+*.log
+.DS_Store
+Thumbs.db
