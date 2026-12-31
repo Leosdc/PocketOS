@@ -183,6 +183,7 @@ export class BrowserApp implements WindowApp {
 
       if (isHtml) {
         this.page = parseHtmlToDocument(res.body, res.url, this.shieldsEnabled);
+        this.appendJsFallbackIfNeeded(res.url);
       } else {
         const cleanLines = sanitizeTerminalText(res.body).split("\n").slice(0, 200);
         this.page = {
@@ -232,6 +233,33 @@ export class BrowserApp implements WindowApp {
     } finally {
       this.loading = false;
       this.actions.requestRender();
+    }
+  }
+
+  private appendJsFallbackIfNeeded(loadedUrl: string): void {
+    try {
+      const parsed = new URL(loadedUrl);
+      const isGoogleSearch = parsed.hostname.includes("google.") && parsed.pathname.startsWith("/search");
+      const query = parsed.searchParams.get("q");
+      if (isGoogleSearch && query && this.page.links.length <= 4) {
+        const ddgUrl = `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`;
+        this.page.blocks.unshift(
+          { kind: "h1", text: "Google Search exige JavaScript neste modo" },
+          {
+            kind: "text",
+            text: `O Google bloqueia resultados HTML puros sem JS. Clique abaixo para pesquisar "${query}" no DuckDuckGo Lite (HTML puro, rapido e sem trackers):`,
+          },
+          {
+            kind: "link",
+            text: `Pesquisar "${query}" no DuckDuckGo Lite`,
+            href: ddgUrl,
+            linkIndex: 0,
+          },
+          { kind: "hr", text: "" },
+        );
+      }
+    } catch {
+      // Ignore URL parse error
     }
   }
 

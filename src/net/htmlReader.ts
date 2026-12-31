@@ -204,7 +204,7 @@ export function parseHtmlToDocument(
 
   // Unified scanner for semantic tags, forms, inputs, buttons and images in document order
   const tokenRe =
-    /<(\/?)(form|center)\b([^>]*)>|<(img|input|hr)\b([^>]*)\/?>|<(h1|h2|h3|p|li|pre|blockquote|a|button)\b([^>]*)>([\s\S]*?)<\/\6>/gi;
+    /<(\/?)(form|center)\b([^>]*)>|<(img|input|hr)\b([^>]*)\/?>|<(h1|h2|h3|p|li|pre|blockquote|a|button|td)\b([^>]*)>([\s\S]*?)<\/\6>/gi;
 
   let match: RegExpExecArray | null;
   while ((match = tokenRe.exec(bodyHtml)) !== null) {
@@ -342,6 +342,30 @@ export function parseHtmlToDocument(
 
     const text = cleanText(inner);
     if (!text) continue;
+
+    if (tag === "td") {
+      // Extract clickable link inside table cell (e.g. DuckDuckGo Lite / Hacker News)
+      const innerLink = inner.match(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+      if (innerLink) {
+        const resolved = resolveHref(innerLink[1]!, baseUrl);
+        const label = cleanText(innerLink[2]!);
+        if (resolved && label.length >= 2 && !(shieldsEnabled && isTrackerUrl(resolved))) {
+          const key = `${label}|${resolved}`;
+          if (!seenLinkKeys.has(key)) {
+            seenLinkKeys.add(key);
+            const idx = links.length + 1;
+            links.push({ index: idx, text: label, href: resolved });
+            rawBlocks.push({ kind: "link", text: label, href: resolved, linkIndex: idx });
+          }
+        }
+        continue;
+      }
+      // Otherwise capture descriptive snippet text (>= 20 chars)
+      if (text.length >= 20) {
+        rawBlocks.push({ kind: "text", text });
+      }
+      continue;
+    }
 
     if (tag === "h1") {
       rawBlocks.push({ kind: "h1", text, centered: inCenter });
