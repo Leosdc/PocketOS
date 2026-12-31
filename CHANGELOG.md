@@ -4,6 +4,10 @@ Todas as mudanças notáveis do **PocketOS** serão documentadas neste arquivo.
 
 ## [Unreleased / Dev]
 
+### Adicionado (`feat/pocket-brave-browser`)
+- Navegador web nativo **PocketBrave** usando a internet real do PC (`fetch` nativo com timeout de 10s, limite de 2MB e sanitização anti-ANSI-injection), com **Brave Shields** (bloqueio e contador de scripts/trackers), página inicial Brave Origin, busca via DuckDuckGo Lite, barra de URL editável (`Ctrl+L`) e links clicáveis com o mouse.
+- Comandos reais de rede no Terminal Debian: `brave [url]`, `curl [-I] <url>` e `wget <url>` (salvando diretamente no VFS).
+
 ### Corrigido & Expandido (`fix/tui-mouse-and-linux-commands`)
 - Corrigida corrupção visual ao mover o mouse no Windows Terminal / PowerShell (desabilitado auto-wrap `?7l`, célula `(w-1, h-1)` protegida contra scroll implícito, Synchronized Output `?2026h/l`, posicionamento absoluto após caracteres não-ASCII, buffer de sequências SGR parciais, glifos single-width e frame scheduling em 60fps + `F5`/`Ctrl+R`).
 - Adicionados `sudo`, `su`, `id`, `df`, `du`, `stat`, `chmod`, `chown`, `rmdir`, `which`, `env`, `export`, `unset`, `lscpu`, `lsblk`, `ip`/`ifconfig`, `ping`, `sort`, `uniq`, `sed`, `diff`, `cal`, `man`, `md5sum`, `sha256sum`, `base64`, `seq`, `basename`, `dirname`, `bash`/`./script.sh`, `reboot`, `poweroff`, encadeamento `&&`/`||`/`;`, `apt search`/`show`/`upgrade` e autocomplete com `Tab`.

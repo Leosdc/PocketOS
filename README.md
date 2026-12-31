@@ -9,7 +9,7 @@ Um mini sistema operacional estilo **Debian Linux** 100% standalone que roda dir
 - **Window Manager Completo**: janelas empilháveis com Z-index, minimizar (`_`), maximizar (`□`), fechar (`×`), barra de tarefas com CPU/RAM/relógio e Menu Iniciar.
 - **PocketKernel Standalone + VFS Persistente**: filesystem Linux FHS (`/`, `/etc`, `/home/<user>/Desktop`, `/Documents`, `/Projects`, `/var/log`) salvo automaticamente em `.pocketos/disk.json`, tabela de processos com controle de OOM e gerenciador de pacotes `apt`.
 - **5 Temas TrueColor 24-bit**: *Debian Classic*, *Catppuccin Mocha*, *Dracula*, *Nord Polar* e *Matrix CRT*.
-- **Apps Nativos em Janelas**: **Terminal** (shell Debian com pipes `|` e `>`/`>>`), **Arquivos (Files)**, **Editor (Nano)**, **Monitor de Sistema (SysMon)** e **Configurações (Settings)**.
+- **Apps Nativos em Janelas**: **Terminal** (shell Debian com `sudo`, pipes `|` e `>`/`>>`), **PocketBrave** (navegador web usando a internet real do PC com **Brave Shields** e links clicáveis), **Arquivos (Files)**, **Editor (Nano)**, **Monitor de Sistema (SysMon)** e **Configurações (Settings)**.
 
 ## Como Executar
 Pré-requisito: **Node.js >= 22** em um terminal com suporte a VT100/TrueColor (Windows Terminal / PowerShell 7 / VS Code Terminal).
@@ -37,6 +37,7 @@ npm run dev
 | `ls`, `ll`, `cd`, `cat`, `mkdir`, `rm`, `grep`, `find` | Navegação e manipulação no VFS |
 | `apt list`, `apt install cowsay`, `apt install tree` | Instala pacotes extras do PocketOS |
 | `nano <arquivo>` | Abre o arquivo na janela do **Editor** (`Ctrl+S` salva) |
+| `brave [url]`, `curl [-I] <url>`, `wget <url>` | Navegador **PocketBrave** e downloads reais usando a internet do PC |
 
 ## Validação & Testes
 ```powershell

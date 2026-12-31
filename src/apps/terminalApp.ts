@@ -1,4 +1,5 @@
 import { PocketKernel } from "../kernel/kernel.js";
+import { fetchUrl, sanitizeTerminalText } from "../net/httpClient.js";
 import { DebianShell } from "../shell/shell.js";
 import { ThemePalette } from "../themes/themes.js";
 import { FrameBuffer, Rect } from "../tui/buffer.js";
@@ -34,9 +35,16 @@ export class TerminalApp implements WindowApp {
       },
       onOpenEditor: (filePath) => actions.openEditor(filePath),
       onOpenFiles: (dirPath) => actions.openFiles(dirPath),
+      onOpenBrowser: (url) => actions.openBrowser(url),
       onOpenSysMon: () => actions.openSysMon(),
       onReboot: () => actions.rebootToBios(),
       onShutdown: () => actions.shutdown(),
+      onCurl: (url, headOnly) => {
+        void this.runAsyncCurl(url, headOnly, actions);
+      },
+      onWget: (url, destPath) => {
+        void this.runAsyncWget(kernel, url, destPath, actions);
+      },
     });
     if (initialCwd && kernel.vfs.exists(initialCwd)) {
       this.shell.cwd = initialCwd;
@@ -50,6 +58,54 @@ export class TerminalApp implements WindowApp {
 
   public getTitle(): string {
     return `Terminal — ${this.shell.cwd}`;
+  }
+
+  private pushOutput(text: string, kind: OutputLine["kind"]): void {
+    for (const l of sanitizeTerminalText(text).split("\n")) {
+      this.lines.push({ text: l, kind });
+    }
+    if (this.lines.length > 400) {
+      this.lines = this.lines.slice(-400);
+    }
+  }
+
+  private async runAsyncCurl(url: string, headOnly: boolean, actions: DesktopActions): Promise<void> {
+    try {
+      const res = await fetchUrl(url, { method: headOnly ? "HEAD" : "GET" });
+      if (headOnly) {
+        const hdrs = Object.entries(res.headers)
+          .slice(0, 14)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join("\n");
+        this.pushOutput(`HTTP ${res.status} ${res.statusText} (${res.elapsedMs}ms)\n${hdrs}`, "info");
+      } else {
+        const preview = res.body.slice(0, 2400);
+        this.pushOutput(preview + (res.body.length > 2400 ? "\n... [saida truncada no terminal]" : ""), "normal");
+      }
+    } catch (err) {
+      this.pushOutput(`curl: erro ao conectar em ${url}: ${(err as Error).message}`, "error");
+    }
+    actions.requestRender();
+  }
+
+  private async runAsyncWget(
+    kernel: PocketKernel,
+    url: string,
+    destPath: string,
+    actions: DesktopActions,
+  ): Promise<void> {
+    try {
+      const res = await fetchUrl(url);
+      kernel.vfs.writeFile(destPath, res.body, this.shell.currentUser);
+      actions.refreshDesktopIcons();
+      this.pushOutput(
+        `[wget] Salvo ${destPath} (${res.body.length} bytes, HTTP ${res.status}, ${res.elapsedMs}ms)`,
+        "info",
+      );
+    } catch (err) {
+      this.pushOutput(`wget: falha ao baixar ${url}: ${(err as Error).message}`, "error");
+    }
+    actions.requestRender();
   }
 
   public render(buf: FrameBuffer, rect: Rect, theme: ThemePalette, focused: boolean): void {
