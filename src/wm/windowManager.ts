@@ -2,6 +2,7 @@ import { BrowserApp } from "../apps/browserApp.js";
 import { EditorApp } from "../apps/editorApp.js";
 import { FilesApp } from "../apps/filesApp.js";
 import { SettingsApp } from "../apps/settingsApp.js";
+import { SftpManagerApp } from "../apps/sftpApp.js";
 import { SshConnectorApp } from "../apps/sshApp.js";
 import { StoreApp } from "../apps/storeApp.js";
 import { SystemMonitorApp } from "../apps/sysmonApp.js";
@@ -79,6 +80,7 @@ export class WindowManager {
       openEditor: (filePath) => this.openEditor(filePath),
       openBrowser: (url) => this.openBrowser(url),
       openStore: () => this.openStore(),
+      openSftpManager: () => this.openSftpManager(),
       openSshConnector: (prefill) => this.openSshConnector(prefill),
       openSysMon: () => this.openSysMon(),
       openSettings: () => this.openSettings(),
@@ -210,12 +212,13 @@ export class WindowManager {
     const tr = t(this.kernel.config.locale);
     const next: DesktopIcon[] = [
       { id: "app:ssh", label: tr.iconSsh, glyph: "[SSH ]", kind: "app", target: "ssh", x: 3, y: 2 },
-      { id: "app:files", label: tr.iconFiles, glyph: "[DIR ]", kind: "app", target: "files", x: 3, y: 6 },
-      { id: "app:terminal", label: tr.iconTerminal, glyph: "[ >_ ]", kind: "app", target: "terminal", x: 3, y: 10 },
-      { id: "app:browser", label: tr.iconBrowser, glyph: "[WEB ]", kind: "app", target: "browser", x: 3, y: 14 },
-      { id: "app:store", label: tr.iconStore, glyph: "[PKG ]", kind: "app", target: "store", x: 3, y: 18 },
-      { id: "app:sysmon", label: tr.iconSysMon, glyph: "[CPU ]", kind: "app", target: "sysmon", x: 3, y: 22 },
-      { id: "app:settings", label: tr.iconSettings, glyph: "[CFG ]", kind: "app", target: "settings", x: 3, y: 26 },
+      { id: "app:sftp", label: tr.iconSftp, glyph: "[SFTP]", kind: "app", target: "sftp", x: 3, y: 6 },
+      { id: "app:files", label: tr.iconFiles, glyph: "[DIR ]", kind: "app", target: "files", x: 3, y: 10 },
+      { id: "app:terminal", label: tr.iconTerminal, glyph: "[ >_ ]", kind: "app", target: "terminal", x: 3, y: 14 },
+      { id: "app:browser", label: tr.iconBrowser, glyph: "[WEB ]", kind: "app", target: "browser", x: 3, y: 18 },
+      { id: "app:store", label: tr.iconStore, glyph: "[PKG ]", kind: "app", target: "store", x: 3, y: 22 },
+      { id: "app:sysmon", label: tr.iconSysMon, glyph: "[CPU ]", kind: "app", target: "sysmon", x: 16, y: 2 },
+      { id: "app:settings", label: tr.iconSettings, glyph: "[CFG ]", kind: "app", target: "settings", x: 16, y: 6 },
     ];
 
     if (this.sshSession && this.sshSession.isConnected) {
@@ -351,6 +354,11 @@ export class WindowManager {
     this.spawnWindow(app, "pocket-store", 22, 72, 20);
   }
 
+  private openSftpManager(): void {
+    const app = new SftpManagerApp(this.kernel, this.actions);
+    this.spawnWindow(app, "sftp-gui", 20, 76, 20);
+  }
+
   private openSshConnector(prefill?: { host?: string; username?: string; port?: number }): void {
     const app = new SshConnectorApp(this.actions, prefill);
     this.spawnWindow(app, "ssh-gui", 18, 66, 19);
@@ -413,6 +421,7 @@ export class WindowManager {
     const tr = t(this.kernel.config.locale);
     return [
       { label: tr.menuSsh, action: () => this.openSshConnector() },
+      { label: tr.menuSftp, action: () => this.openSftpManager() },
       { label: tr.menuFiles, action: () => this.openFiles() },
       { label: tr.menuTerminal, action: () => this.openTerminal() },
       { label: tr.menuBrowser, action: () => this.openBrowser() },
@@ -676,6 +685,7 @@ export class WindowManager {
   private activateIcon(ic: DesktopIcon): void {
     if (ic.kind === "app") {
       if (ic.target === "ssh") this.openSshConnector();
+      else if (ic.target === "sftp") this.openSftpManager();
       else if (ic.target === "terminal") this.openTerminal();
       else if (ic.target === "browser") this.openBrowser();
       else if (ic.target === "store") this.openStore();

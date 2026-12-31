@@ -20,6 +20,7 @@ export interface LocaleStrings {
   biosFooter: string;
   booting: string;
   menuSsh: string;
+  menuSftp: string;
   menuFiles: string;
   menuTerminal: string;
   menuBrowser: string;
@@ -29,6 +30,7 @@ export interface LocaleStrings {
   menuReboot: string;
   menuShutdown: string;
   iconSsh: string;
+  iconSftp: string;
   iconFiles: string;
   iconTerminal: string;
   iconBrowser: string;
@@ -59,6 +61,7 @@ const DICTIONARIES: Record<LocaleId, LocaleStrings> = {
     biosFooter: "Mouse: clique em [-]/[+] ou BOOT  |  Teclado: ↑↓←→, Enter, Esc=Sair",
     booting: "Iniciando",
     menuSsh: "> SSH Conector (Remoto)",
+    menuSftp: "> SFTP (Local <-> Remoto)",
     menuFiles: "> Arquivos (Files)",
     menuTerminal: "> Terminal (Ctrl+Alt+T)",
     menuBrowser: "> PocketBrave (Web)",
@@ -68,6 +71,7 @@ const DICTIONARIES: Record<LocaleId, LocaleStrings> = {
     menuReboot: "* Reiniciar para BIOS",
     menuShutdown: "X Desligar PocketOS",
     iconSsh: "SSH Remoto",
+    iconSftp: "SFTP",
     iconFiles: "Arquivos",
     iconTerminal: "Terminal",
     iconBrowser: "PocketBrave",
@@ -96,6 +100,7 @@ const DICTIONARIES: Record<LocaleId, LocaleStrings> = {
     biosFooter: "Mouse: click [-]/[+] or BOOT  |  Keys: ↑↓←→, Enter, Esc=Exit",
     booting: "Booting",
     menuSsh: "> SSH Connector (Remote)",
+    menuSftp: "> SFTP (Local <-> Remote)",
     menuFiles: "> Files Manager",
     menuTerminal: "> Terminal (Ctrl+Alt+T)",
     menuBrowser: "> PocketBrave (Web)",
@@ -105,6 +110,7 @@ const DICTIONARIES: Record<LocaleId, LocaleStrings> = {
     menuReboot: "* Reboot to BIOS",
     menuShutdown: "X Shutdown PocketOS",
     iconSsh: "SSH Remote",
+    iconSftp: "SFTP",
     iconFiles: "Files",
     iconTerminal: "Terminal",
     iconBrowser: "PocketBrave",

@@ -49,6 +49,7 @@ export interface DesktopActions {
   openEditor(filePath: string): void;
   openBrowser(url?: string): void;
   openStore(): void;
+  openSftpManager(): void;
   openSshConnector(prefill?: { host?: string; username?: string; port?: number }): void;
   openSysMon(): void;
   openSettings(): void;
