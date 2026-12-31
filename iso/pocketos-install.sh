@@ -124,11 +124,26 @@ echo "${MSG_GRUB}"
 chroot "${MOUNT_DIR}" /bin/bash -c "
   set -e
   if ! id -u '${NEW_USER}' >/dev/null 2>&1; then
-    useradd -m -s /bin/bash -G sudo '${NEW_USER}'
+    useradd -m -s /bin/bash -G sudo,input,video '${NEW_USER}'
+  else
+    usermod -aG sudo,input,video '${NEW_USER}'
   fi
   echo '${NEW_USER}:${NEW_PASS}' | chpasswd
-  grub-install --target=i386-pc '${TARGET_DISK}' || true
-  grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=PocketOS --removable || true
+  echo '${NEW_USER} ALL=(ALL) NOPASSWD:ALL' > '/etc/sudoers.d/${NEW_USER}'
+
+  # Configure tty1 autologin and launcher for the installed user
+  mkdir -p /etc/systemd/system/getty@tty1.service.d
+  printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --noclear %%I \$TERM\n' '${NEW_USER}' > /etc/systemd/system/getty@tty1.service.d/override.conf
+  if ! grep -q 'pocketos-launch' '/home/${NEW_USER}/.bash_profile' 2>/dev/null; then
+    printf '\nif [[ \"\$(tty)\" == \"/dev/tty1\" ]]; then\n  exec /usr/local/bin/pocketos-launch\nfi\n' >> '/home/${NEW_USER}/.bash_profile'
+  fi
+  chown '${NEW_USER}:${NEW_USER}' '/home/${NEW_USER}/.bash_profile'
+
+  # Remove live-boot hooks so installed disk boots directly as standard Debian
+  rm -f /etc/initramfs-tools/conf.d/live* || true
+  update-initramfs -u -k all
+  grub-install --target=i386-pc --recheck '${TARGET_DISK}' || true
+  grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=PocketOS --removable --recheck || true
   update-grub
 "
 

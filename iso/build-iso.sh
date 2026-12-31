@@ -146,9 +146,9 @@ fi
 EOF
 chown -R 1000:1000 "${CHROOT_DIR}/home/pocket"
 
-echo "[4/6] Packing SquashFS filesystem..."
+echo "[4/6] Packing SquashFS filesystem (including /boot for disk installer)..."
 cleanup_mounts
-mksquashfs "${CHROOT_DIR}" "${IMAGE_DIR}/live/filesystem.squashfs" -comp xz -e boot
+mksquashfs "${CHROOT_DIR}" "${IMAGE_DIR}/live/filesystem.squashfs" -comp xz
 
 cp "${CHROOT_DIR}"/boot/vmlinuz-* "${IMAGE_DIR}/live/vmlinuz"
 cp "${CHROOT_DIR}"/boot/initrd.img-* "${IMAGE_DIR}/live/initrd"
