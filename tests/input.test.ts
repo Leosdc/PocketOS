@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseInputChunk } from "../src/tui/input.js";
+import { decodePs2MousePacket } from "../src/tui/linuxMouse.js";
 
 describe("TUI Input Parser (SGR Mouse & Debian Shortcuts)", () => {
   it("parses SGR mouse move, down, up, drag and scroll", () => {
@@ -48,5 +49,18 @@ describe("TUI Input Parser (SGR Mouse & Debian Shortcuts)", () => {
     if (up?.type === "key") {
       assert.equal(up.name, "up");
     }
+  });
+
+  it("decodes Linux /dev/input/mice 3-byte PS/2 packets", () => {
+    const moveRightUp = decodePs2MousePacket(0x09, 10, 5); // left pressed, dx=+10, dy=+5
+    assert.equal(moveRightUp.left, true);
+    assert.equal(moveRightUp.right, false);
+    assert.equal(moveRightUp.dx, 10);
+    assert.equal(moveRightUp.dy, 5);
+
+    const moveLeftDown = decodePs2MousePacket(0x3a, 246, 251); // right pressed, negative x/y
+    assert.equal(moveLeftDown.right, true);
+    assert.equal(moveLeftDown.dx, -10);
+    assert.equal(moveLeftDown.dy, -5);
   });
 });

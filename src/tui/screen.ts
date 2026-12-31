@@ -1,5 +1,6 @@
 import { FrameBuffer } from "./buffer.js";
 import { InputEvent, MouseEvent, parseInputChunk } from "./input.js";
+import { LinuxConsoleMouse } from "./linuxMouse.js";
 
 type EventHandler = (event: InputEvent) => void;
 type ResizeHandler = (width: number, height: number) => void;
@@ -11,6 +12,7 @@ export class TerminalScreen {
   private resizeListeners = new Set<ResizeHandler>();
   private lastClick = { time: 0, x: -1, y: -1, button: "" };
   private pendingEscape = "";
+  private linuxMouse: LinuxConsoleMouse | null = null;
 
   private readonly onStdinDataBound: (chunk: Buffer | string) => void;
   private readonly onStdoutResizeBound: () => void;
@@ -46,11 +48,21 @@ export class TerminalScreen {
     // Enter alternate screen, disable auto-wrap (?7l), hide cursor, enable SGR any-event mouse tracking
     process.stdout.write("\x1b[?1049h\x1b[?7l\x1b[?25l\x1b[?1003h\x1b[?1006h\x1b[2J");
     this.buffer.invalidate();
+
+    // Direct /dev/input/mice fallback when running on bare Linux tty (TERM=linux)
+    this.linuxMouse = new LinuxConsoleMouse(
+      () => ({ width: this.width, height: this.height }),
+      (mouseEv) => this.emitMouseWithDoubleClick(mouseEv),
+    );
+    this.linuxMouse.start();
   }
 
   public stop(): void {
     if (!this.active) return;
     this.active = false;
+
+    this.linuxMouse?.stop();
+    this.linuxMouse = null;
 
     process.stdin.off("data", this.onStdinDataBound);
     process.stdout.off("resize", this.onStdoutResizeBound);
@@ -109,22 +121,30 @@ export class TerminalScreen {
     if (!text) return;
     const events = parseInputChunk(text);
     for (const ev of events) {
-      this.dispatch(ev);
-      if (ev.type === "mouse" && ev.action === "down" && ev.button === "left") {
-        const now = Date.now();
-        const isDouble =
-          now - this.lastClick.time < 420 &&
-          Math.abs(ev.x - this.lastClick.x) <= 1 &&
-          Math.abs(ev.y - this.lastClick.y) <= 1 &&
-          this.lastClick.button === ev.button;
+      if (ev.type === "mouse") {
+        this.emitMouseWithDoubleClick(ev);
+      } else {
+        this.dispatch(ev);
+      }
+    }
+  }
 
-        if (isDouble) {
-          const dbl: MouseEvent = { ...ev, action: "doubleclick" };
-          this.lastClick = { time: 0, x: -1, y: -1, button: "" };
-          this.dispatch(dbl);
-        } else {
-          this.lastClick = { time: now, x: ev.x, y: ev.y, button: ev.button };
-        }
+  private emitMouseWithDoubleClick(ev: MouseEvent): void {
+    this.dispatch(ev);
+    if (ev.action === "down" && ev.button === "left") {
+      const now = Date.now();
+      const isDouble =
+        now - this.lastClick.time < 420 &&
+        Math.abs(ev.x - this.lastClick.x) <= 1 &&
+        Math.abs(ev.y - this.lastClick.y) <= 1 &&
+        this.lastClick.button === ev.button;
+
+      if (isDouble) {
+        const dbl: MouseEvent = { ...ev, action: "doubleclick" };
+        this.lastClick = { time: 0, x: -1, y: -1, button: "" };
+        this.dispatch(dbl);
+      } else {
+        this.lastClick = { time: now, x: ev.x, y: ev.y, button: ev.button };
       }
     }
   }

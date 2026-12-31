@@ -52,7 +52,13 @@ chroot "${CHROOT_DIR}" /bin/bash -c "
     curl \
     gnupg \
     chromium \
-    gpm \
+    xserver-xorg-core \
+    xserver-xorg-input-libinput \
+    xserver-xorg-video-fbdev \
+    xserver-xorg-video-vesa \
+    xinit \
+    xterm \
+    fonts-dejavu-core \
     kbd \
     locales \
     gdisk \
@@ -75,8 +81,8 @@ chroot "${CHROOT_DIR}" /bin/bash -c "
   sed -i 's/# pt_BR.UTF-8 UTF-8/pt_BR.UTF-8 UTF-8/' /etc/locale.gen
   locale-gen
 
-  # Default live user
-  useradd -m -s /bin/bash -G sudo pocket
+  # Default live user (with input group for direct /dev/input/mice fallback)
+  useradd -m -s /bin/bash -G sudo,input,video pocket
   echo 'pocket:pocket' | chpasswd
   echo 'pocket ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/pocket
   echo 'pocketos' > /etc/hostname
@@ -91,10 +97,23 @@ cp -r /workspace/dist /workspace/package.json /workspace/package-lock.json /work
 tr -d '\r' < /workspace/iso/pocketos-install.sh > "${CHROOT_DIR}/usr/local/bin/pocketos-install"
 chmod +x "${CHROOT_DIR}/usr/local/bin/pocketos-install"
 
+# X11 fullscreen kiosk session for TrueColor 24-bit + SGR Mouse support
+cat > "${CHROOT_DIR}/usr/local/bin/pocketos-xsession" <<'EOF'
+#!/usr/bin/env bash
+export TERM=xterm-256color
+export COLORTERM=truecolor
+if [[ -f /etc/default/pocketos ]]; then
+  source /etc/default/pocketos
+fi
+exec xterm -fullscreen -maximized -fa 'DejaVu Sans Mono' -fs 11 \
+  -bg '#000000' -fg '#e5e9f0' +sb -bc -xrm 'XTerm*vt100.metaSendsEscape: true' \
+  -e /usr/bin/node /opt/pocketos/dist/index.js
+EOF
+chmod +x "${CHROOT_DIR}/usr/local/bin/pocketos-xsession"
+
 # Launcher wrapper reading kernel cmdline or /etc/default/pocketos
 cat > "${CHROOT_DIR}/usr/local/bin/pocketos-launch" <<'EOF'
 #!/usr/bin/env bash
-export TERM=xterm-256color
 export COLORTERM=truecolor
 if [[ -f /etc/default/pocketos ]]; then
   source /etc/default/pocketos
@@ -103,6 +122,11 @@ if grep -q "pocketos.install=1" /proc/cmdline; then
   exec sudo /usr/local/bin/pocketos-install
 fi
 cd /opt/pocketos
+# Prefer Xorg + fullscreen xterm (full TrueColor 24-bit + native SGR Mouse)
+if command -v startx >/dev/null 2>&1; then
+  startx /usr/local/bin/pocketos-xsession -- -nocursor -nolisten tcp && exit 0
+fi
+# Fallback to bare Linux tty with direct /dev/input/mice driver
 exec /usr/bin/node /opt/pocketos/dist/index.js
 EOF
 chmod +x "${CHROOT_DIR}/usr/local/bin/pocketos-launch"
