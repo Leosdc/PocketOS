@@ -87,6 +87,7 @@ export class WindowManager {
       requestRender: () => this.scheduleRender(),
       getSshSession: () => (this.sshSession && this.sshSession.isConnected ? this.sshSession : null),
       setSshSession: (session) => this.applySshSession(session),
+      runRemotePty: (command) => this.runRemotePty(command),
       getFileClipboard: () => this.fileClipboard,
       setFileClipboard: (item) => {
         this.fileClipboard = item;
@@ -151,6 +152,38 @@ export class WindowManager {
     this.kernel.config.themeId = themeId;
     this.theme = getTheme(themeId);
     this.render();
+  }
+
+  private async runRemotePty(command: string): Promise<number> {
+    const ssh = this.actions.getSshSession();
+    if (!ssh) throw new Error("Nenhuma sessao SSH ativa.");
+
+    // Pause PocketOS compositor and hand full native terminal to SSH PTY
+    if (this.tickTimer) {
+      clearInterval(this.tickTimer);
+      this.tickTimer = null;
+    }
+    if (this.renderTimer) {
+      clearTimeout(this.renderTimer);
+      this.renderTimer = null;
+      this.renderScheduled = false;
+    }
+    this.screen.stop();
+
+    let exitCode = 0;
+    try {
+      exitCode = await ssh.runInteractivePty(command);
+    } finally {
+      this.screen.start();
+      this.screen.buffer.invalidate();
+      this.tickTimer = setInterval(() => {
+        this.kernel.tick();
+        for (const w of this.windows) w.app.onTick?.();
+        this.render();
+      }, 900);
+      this.render();
+    }
+    return exitCode;
   }
 
   private applySshSession(session: SshSession | null): void {

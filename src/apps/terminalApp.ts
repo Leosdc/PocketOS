@@ -202,6 +202,11 @@ export class TerminalApp implements WindowApp {
       return;
     }
 
+    const INTERACTIVE_BINS = new Set([
+      "agyio", "htop", "btop", "top", "vim", "nvim", "vi", "tmux", "screen",
+      "mc", "ncdu", "less", "more", "watch", "lazydocker", "lazygit", "alsamixer", "nmtui",
+    ]);
+
     try {
       if (trimmed === "cd" || trimmed.startsWith("cd ")) {
         const arg = trimmed === "cd" ? ssh.info.homeDir : trimmed.slice(3).trim();
@@ -212,10 +217,34 @@ export class TerminalApp implements WindowApp {
           this.pushOutput(res.stderr, "error");
         }
       } else {
-        // Run via login+interactive bash (-lic) so ~/.profile, ~/.bashrc, aliases,
-        // custom functions and ~/.local/bin are loaded just like a real SSH shell.
-        const inner = `cd ${posixShellQuote(cwd)} && ${trimmed}`;
-        const res = await ssh.exec(`bash -lic ${posixShellQuote(inner)}`);
+        const isExplicitPty = trimmed.startsWith("pty ") || trimmed.startsWith("tty ");
+        const actualCmd = isExplicitPty ? trimmed.slice(4).trim() : trimmed;
+        const firstToken = actualCmd.split(/\s+/)[0] ?? "";
+        const inner = `cd ${posixShellQuote(cwd)} && ${actualCmd}`;
+        const fullRemoteCmd = `bash -lic ${posixShellQuote(inner)}`;
+
+        if (isExplicitPty || INTERACTIVE_BINS.has(firstToken)) {
+          const code = await this.actions.runRemotePty(fullRemoteCmd);
+          this.pushOutput(`[PTY encerrado com codigo ${code}]`, "info");
+          this.actions.requestRender();
+          return;
+        }
+
+        const res = await ssh.exec(fullRemoteCmd);
+        const combined = `${res.stdout}\n${res.stderr}`.toLowerCase();
+        if (
+          res.code !== 0 &&
+          (combined.includes("not a terminal") ||
+            combined.includes("not a tty") ||
+            combined.includes("requires a terminal"))
+        ) {
+          // Auto-relaunch in full interactive PTY mode!
+          const code = await this.actions.runRemotePty(fullRemoteCmd);
+          this.pushOutput(`[PTY encerrado com codigo ${code}]`, "info");
+          this.actions.requestRender();
+          return;
+        }
+
         if (res.stdout) this.pushOutput(res.stdout, "normal");
         if (res.stderr) {
           const cleanErr = res.stderr

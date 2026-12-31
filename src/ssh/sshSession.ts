@@ -347,6 +347,68 @@ export class SshSession {
     if (res.code !== 0) throw new Error(res.stderr.trim() || "Falha ao mover item remoto.");
   }
 
+  public runInteractivePty(command: string): Promise<number> {
+    if (!this.connected) return Promise.reject(new Error("Sessao SSH desconectada."));
+
+    return new Promise<number>((resolve, reject) => {
+      const cols = process.stdout.columns || 120;
+      const rows = process.stdout.rows || 36;
+
+      this.client.exec(
+        command,
+        { pty: { cols, rows, term: "xterm-256color" } },
+        (err, stream) => {
+          if (err) {
+            reject(err);
+            return;
+          }
+
+          const wasRaw = Boolean(process.stdin.isTTY && process.stdin.isRaw);
+          if (process.stdin.isTTY) {
+            process.stdin.setRawMode(true);
+          }
+          process.stdin.resume();
+
+          const onStdin = (chunk: Buffer | string): void => {
+            stream.write(chunk);
+          };
+          const onResize = (): void => {
+            const c = process.stdout.columns || 120;
+            const r = process.stdout.rows || 36;
+            stream.setWindow(r, c, 0, 0);
+          };
+
+          process.stdin.on("data", onStdin);
+          process.stdout.on("resize", onResize);
+          stream.on("data", (chunk: Buffer) => {
+            process.stdout.write(chunk);
+          });
+
+          const cleanup = (): void => {
+            process.stdin.off("data", onStdin);
+            process.stdout.off("resize", onResize);
+            if (process.stdin.isTTY && !wasRaw) {
+              try {
+                process.stdin.setRawMode(false);
+              } catch {
+                // Ignore stream restore errors
+              }
+            }
+          };
+
+          stream.on("close", (code: number | null) => {
+            cleanup();
+            resolve(code ?? 0);
+          });
+          stream.on("error", (streamErr: Error) => {
+            cleanup();
+            reject(streamErr);
+          });
+        },
+      );
+    });
+  }
+
   public async killProcess(pid: number): Promise<void> {
     const res = await this.exec(`kill ${Math.floor(pid)}`);
     if (res.code !== 0) throw new Error(res.stderr.trim() || `Falha ao encerrar PID ${pid}`);

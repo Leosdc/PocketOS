@@ -58,6 +58,7 @@ export interface DesktopActions {
   requestRender(): void;
   getSshSession(): SshSession | null;
   setSshSession(session: SshSession | null): void;
+  runRemotePty(command: string): Promise<number>;
   getFileClipboard(): FileClipboardItem | null;
   setFileClipboard(item: FileClipboardItem | null): void;
 }
