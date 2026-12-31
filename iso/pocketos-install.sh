@@ -155,8 +155,8 @@ LOG_FILE="/tmp/pocketos-install.log"
   echo "45"
   echo "${S_COPY}"
   echo "XXX"
-  rsync -aAX \
-    --exclude={"/dev/*","/proc/*","/sys/*","/tmp/*","/run/*","/mnt/*","/media/*","/lost+found","/lib/live/*"} \
+  rsync -aAXx \
+    --exclude={"/dev/*","/proc/*","/sys/*","/tmp/*","/run/*","/mnt/*","/media/*","/cdrom/*","/lost+found","/lib/live/*","/usr/lib/live/*"} \
     / "${MOUNT_DIR}/" >>"${LOG_FILE}" 2>&1
 
   echo "XXX"
