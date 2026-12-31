@@ -4,6 +4,10 @@ Todas as mudanças notáveis do **PocketOS** serão documentadas neste arquivo.
 
 ## [Unreleased / Dev]
 
+### Corrigido & Expandido (`fix/tui-mouse-and-linux-commands`)
+- Corrigida corrupção visual ao mover o mouse no Windows Terminal / PowerShell (desabilitado auto-wrap `?7l`, célula `(w-1, h-1)` protegida contra scroll implícito, Synchronized Output `?2026h/l`, posicionamento absoluto após caracteres não-ASCII, buffer de sequências SGR parciais, glifos single-width e frame scheduling em 60fps + `F5`/`Ctrl+R`).
+- Adicionados `sudo`, `su`, `id`, `df`, `du`, `stat`, `chmod`, `chown`, `rmdir`, `which`, `env`, `export`, `unset`, `lscpu`, `lsblk`, `ip`/`ifconfig`, `ping`, `sort`, `uniq`, `sed`, `diff`, `cal`, `man`, `md5sum`, `sha256sum`, `base64`, `seq`, `basename`, `dirname`, `bash`/`./script.sh`, `reboot`, `poweroff`, encadeamento `&&`/`||`/`;`, `apt search`/`show`/`upgrade` e autocomplete com `Tab`.
+
 ### Adicionado (`feat/pocketos-core`)
 - Motor TUI VT100 double-buffered com TrueColor 24-bit e parser SGR Mouse (`?1003h` + `?1006h`) com suporte a hover, clique, duplo clique, arraste e scroll.
 - 5 temas 24-bit (*Debian Classic*, *Catppuccin Mocha*, *Dracula*, *Nord Polar* e *Matrix CRT*).
