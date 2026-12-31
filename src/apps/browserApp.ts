@@ -71,6 +71,7 @@ export class BrowserApp implements WindowApp {
   private inputValues = new Map<string, string>();
   private loading = false;
   private scrollRow = 0;
+  private hoverHref: string | null = null;
   private statusLine = "PocketBrave Origin pronto | Clique na URL ou aperte Ctrl+L";
 
   private page: ParsedPage;
@@ -588,10 +589,17 @@ export class BrowserApp implements WindowApp {
       buf.drawText(rect.x + ox, py, item.text, { fg, bg: theme.surfaceBg, bold, underline }, innerW);
     }
 
-    // Footer status bar
+    // Footer status bar (shows hovered link URL just like Chrome/Brave!)
     const footY = rect.y + rect.h - 1;
     buf.fillRect({ x: rect.x, y: footY, w: rect.w, h: 1 }, { fg: theme.mutedFg, bg: theme.windowBg });
-    buf.drawText(rect.x + 1, footY, this.statusLine, { fg: theme.mutedFg, bg: theme.windowBg }, rect.w - 2);
+    const footText = this.hoverHref ? `Link -> ${this.hoverHref}` : this.statusLine;
+    buf.drawText(
+      rect.x + 1,
+      footY,
+      footText,
+      { fg: this.hoverHref ? theme.accent : theme.mutedFg, bg: theme.windowBg },
+      rect.w - 2,
+    );
   }
 
   public onKey(ev: KeyEvent): void {
@@ -652,6 +660,24 @@ export class BrowserApp implements WindowApp {
     if (ev.action === "scroll") {
       const delta = (ev.scrollDelta ?? 0) > 0 ? 3 : -3;
       this.scrollRow = Math.max(0, this.scrollRow + delta);
+      return;
+    }
+
+    // Hover link preview in status bar
+    if (ev.action === "move") {
+      let found: string | null = null;
+      if (localY >= 2 && localY < rect.h - 1) {
+        const row = this.lastRows[this.scrollRow + (localY - 2)];
+        if (row) {
+          for (const hit of row.hits) {
+            if (localX >= hit.startX && localX <= hit.endX && hit.href) {
+              found = hit.href;
+              break;
+            }
+          }
+        }
+      }
+      this.hoverHref = found;
       return;
     }
 

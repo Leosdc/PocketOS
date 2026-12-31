@@ -187,8 +187,8 @@ export async function fetchBinary(
     redirect: "follow",
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
-      "User-Agent": "PocketBrave/1.0 (PocketOS Debian; Terminal; Shields-ON)",
-      Accept: "image/png,image/jpeg,image/*;q=0.8",
+      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      Accept: "image/png,image/jpeg;q=0.9",
     },
   });
 

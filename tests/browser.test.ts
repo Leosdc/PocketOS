@@ -101,4 +101,18 @@ describe("PocketBrave HTTP & Shields HTML Parser", () => {
     assert.ok(doc.blocks.some((b) => b.kind === "buttons" && b.buttons?.[0]?.label === "Pesquisa Google"));
     assert.equal(doc.forms[1]?.hiddenFields.hl, "pt-BR");
   });
+
+  it("extracts nested links and images inside <p>, <div> and <span> cleanly", () => {
+    const html = `
+      <body>
+        <article>
+          <p>Leia sobre <a href="/wiki/Linux"><span>Linux Kernel</span></a> agora!</p>
+          <div class="hero"><a href="/galeria"><img data-src="//upload.wikimedia.org/logo.png" alt="Tux" width="120" height="120" /></a></div>
+        </article>
+      </body>
+    `;
+    const doc = parseHtmlToDocument(html, "https://pt.wikipedia.org/wiki/Debian", true);
+    assert.ok(doc.links.some((l) => l.href === "https://pt.wikipedia.org/wiki/Linux" && l.text === "Linux Kernel"));
+    assert.ok(doc.blocks.some((b) => b.kind === "image" && b.imgSrc === "https://upload.wikimedia.org/logo.png"));
+  });
 });

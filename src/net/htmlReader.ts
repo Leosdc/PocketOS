@@ -55,6 +55,13 @@ const TRACKER_DOMAINS = [
   "amazon-adsystem.com",
 ];
 
+const SKIP_TAGS = new Set(["script", "style", "noscript", "svg", "iframe", "template", "head"]);
+const BLOCK_TAGS = new Set([
+  "p", "div", "section", "article", "main", "header", "footer", "nav", "aside",
+  "h1", "h2", "h3", "h4", "h5", "h6", "li", "ul", "ol", "tr", "td", "th",
+  "blockquote", "pre", "br", "hr", "center", "form",
+]);
+
 function decodeHtmlEntities(input: string): string {
   const named: Record<string, string> = {
     "&amp;": "&",
@@ -88,24 +95,41 @@ function decodeHtmlEntities(input: string): string {
   return input.replace(/&[a-zA-Z0-9#]+;/g, (entity) => {
     if (named[entity]) return named[entity]!;
     const numMatch = entity.match(/^&#(\d+);$/);
-    if (numMatch) return String.fromCodePoint(Number.parseInt(numMatch[1]!, 10));
+    if (numMatch) {
+      const cp = Number.parseInt(numMatch[1]!, 10);
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "";
+    }
     const hexMatch = entity.match(/^&#x([0-9a-fA-F]+);$/);
-    if (hexMatch) return String.fromCodePoint(Number.parseInt(hexMatch[1]!, 16));
+    if (hexMatch) {
+      const cp = Number.parseInt(hexMatch[1]!, 16);
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "";
+    }
     return entity;
   });
 }
 
 function cleanText(raw: string): string {
-  return sanitizeTerminalText(decodeHtmlEntities(raw.replace(/<[^>]+>/g, " ")))
+  return sanitizeTerminalText(decodeHtmlEntities(raw))
     .replace(/\s+/g, " ")
     .trim();
 }
 
 function getAttr(attrs: string, name: string): string {
-  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i");
+  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i");
   const m = attrs.match(re);
   if (!m) return "";
   return decodeHtmlEntities(m[1] ?? m[2] ?? m[3] ?? "").trim();
+}
+
+function pickImageSrc(attrs: string): string {
+  const direct = getAttr(attrs, "src") || getAttr(attrs, "data-src") || getAttr(attrs, "data-lazy-src");
+  if (direct && !direct.startsWith("data:")) return direct;
+  const srcset = getAttr(attrs, "srcset") || getAttr(attrs, "data-srcset");
+  if (srcset) {
+    const first = srcset.split(",")[0]?.trim().split(/\s+/)[0];
+    if (first && !first.startsWith("data:")) return first;
+  }
+  return "";
 }
 
 function resolveHref(href: string, baseUrl: string): string | null {
@@ -162,27 +186,26 @@ export function parseHtmlToDocument(
 ): ParsedPage {
   let blockedScripts = 0;
   let blockedTrackers = 0;
-  let source = html;
 
-  const titleMatch = source.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const title = titleMatch ? cleanText(titleMatch[1]!) || baseUrl : baseUrl;
+  // Extract <title> before stripping head
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const title = titleMatch ? cleanText(titleMatch[1]!.replace(/<[^>]+>/g, "")) || baseUrl : baseUrl;
 
-  source = source.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, (m) => {
-    blockedScripts++;
-    if (isTrackerUrl(m)) blockedTrackers++;
-    return "";
-  });
-  source = source.replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, () => {
-    if (shieldsEnabled) blockedTrackers++;
-    return "";
-  });
-  source = source.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "");
-  source = source.replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "");
-  source = source.replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, "");
-  source = source.replace(/<!--[\s\S]*?-->/g, "");
+  // Count scripts/iframes for Brave Shields and strip HTML comments
+  const cleaned = html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, (m) => {
+      blockedScripts++;
+      if (isTrackerUrl(m)) blockedTrackers++;
+      return "";
+    })
+    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, () => {
+      if (shieldsEnabled) blockedTrackers++;
+      return "";
+    });
 
-  const bodyMatch = source.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
-  const bodyHtml = bodyMatch ? bodyMatch[1]! : source;
+  const bodyMatch = cleaned.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+  const bodyHtml = bodyMatch ? bodyMatch[1]! : cleaned;
 
   const rawBlocks: PageBlock[] = [];
   const links: InlineLink[] = [];
@@ -190,222 +213,270 @@ export function parseHtmlToDocument(
   const seenLinkKeys = new Set<string>();
   const seenImages = new Set<string>();
 
+  let skipDepth = 0;
+  let inCenter = 0;
+  let inHeading: "h1" | "h2" | null = null;
+  let inListItem = false;
+  let inPre = false;
+  let inButton = false;
+  let buttonText = "";
+
+  let activeAnchorHref: string | null = null;
+  let activeAnchorText = "";
+
   let nextFormId = 1;
   let activeFormId: number | null = null;
-  let inCenter = false;
+  let textBuf = "";
   let pendingButtons: { label: string; formId: number; name?: string; value?: string }[] = [];
 
   const flushButtons = (): void => {
     if (pendingButtons.length > 0) {
-      rawBlocks.push({ kind: "buttons", text: "", buttons: [...pendingButtons], centered: inCenter });
+      rawBlocks.push({ kind: "buttons", text: "", buttons: [...pendingButtons], centered: inCenter > 0 });
       pendingButtons = [];
     }
   };
 
-  // Unified scanner for semantic tags, forms, inputs, buttons and images in document order
-  const tokenRe =
-    /<(\/?)(form|center)\b([^>]*)>|<(img|input|hr)\b([^>]*)\/?>|<(h1|h2|h3|p|li|pre|blockquote|a|button|td)\b([^>]*)>([\s\S]*?)<\/\6>/gi;
-
-  let match: RegExpExecArray | null;
-  while ((match = tokenRe.exec(bodyHtml)) !== null) {
-    if (rawBlocks.length >= 280) break;
-
-    // Container open/close (<form>, <center>)
-    if (match[2]) {
-      const closing = match[1] === "/";
-      const cTag = match[2].toLowerCase();
-      const cAttrs = match[3] ?? "";
-      if (cTag === "center") {
-        if (closing) flushButtons();
-        inCenter = !closing;
-      } else if (cTag === "form") {
-        if (closing) {
-          flushButtons();
-          activeFormId = null;
-        } else {
-          const actionRaw = getAttr(cAttrs, "action") || baseUrl;
-          const action = resolveHref(actionRaw, baseUrl) ?? baseUrl;
-          const method = getAttr(cAttrs, "method").toUpperCase() === "POST" ? "POST" : "GET";
-          const id = nextFormId++;
-          forms[id] = { id, action, method, hiddenFields: {} };
-          activeFormId = id;
-        }
-      }
-      continue;
+  const flushText = (): void => {
+    const t = cleanText(textBuf);
+    textBuf = "";
+    if (!t) return;
+    flushButtons();
+    if (inHeading === "h1") {
+      rawBlocks.push({ kind: "h1", text: t, centered: inCenter > 0 });
+    } else if (inHeading === "h2") {
+      rawBlocks.push({ kind: "h2", text: t, centered: inCenter > 0 });
+    } else if (inPre) {
+      rawBlocks.push({ kind: "code", text: t });
+    } else if (inListItem) {
+      rawBlocks.push({ kind: "bullet", text: t });
+    } else {
+      rawBlocks.push({ kind: "text", text: t, centered: inCenter > 0 });
     }
+  };
 
-    // Void tags (<img>, <input>, <hr>)
-    if (match[4]) {
-      const vTag = match[4].toLowerCase();
-      const vAttrs = match[5] ?? "";
+  const flushAnchor = (): void => {
+    if (!activeAnchorHref) return;
+    const label = cleanText(activeAnchorText);
+    const href = activeAnchorHref;
+    activeAnchorHref = null;
+    activeAnchorText = "";
 
-      if (vTag === "hr") {
-        flushButtons();
-        rawBlocks.push({ kind: "hr", text: "" });
-        continue;
-      }
-
-      if (vTag === "img") {
-        flushButtons();
-        const srcRaw = getAttr(vAttrs, "src") || getAttr(vAttrs, "data-src");
-        const resolved = resolveHref(srcRaw, baseUrl);
-        if (!resolved || seenImages.has(resolved)) continue;
-        if (shieldsEnabled && isTrackerUrl(resolved)) {
-          blockedTrackers++;
-          continue;
-        }
-        const wAttr = Number.parseInt(getAttr(vAttrs, "width"), 10);
-        const hAttr = Number.parseInt(getAttr(vAttrs, "height"), 10);
-        if ((wAttr > 0 && wAttr <= 2) || (hAttr > 0 && hAttr <= 2)) continue; // skip 1x1 tracking pixels
-
-        seenImages.add(resolved);
-        const alt = cleanText(getAttr(vAttrs, "alt")) || "Imagem";
-        rawBlocks.push({ kind: "image", text: alt, imgSrc: resolved, imgAlt: alt, centered: inCenter });
-        continue;
-      }
-
-      if (vTag === "input") {
-        const type = (getAttr(vAttrs, "type") || "text").toLowerCase();
-        const name = getAttr(vAttrs, "name");
-        const value = getAttr(vAttrs, "value");
-        const placeholder = getAttr(vAttrs, "placeholder") || getAttr(vAttrs, "title") || getAttr(vAttrs, "aria-label");
-
-        if (type === "hidden") {
-          if (activeFormId && name && forms[activeFormId]) {
-            forms[activeFormId]!.hiddenFields[name] = value;
-          }
-          continue;
-        }
-
-        if (type === "submit" || type === "button") {
-          const formId = activeFormId ?? 0;
-          const label = cleanText(value) || "Enviar";
-          pendingButtons.push({ label, formId, name: name || undefined, value: value || undefined });
-          continue;
-        }
-
-        if (type === "text" || type === "search" || type === "email" || type === "url" || type === "") {
-          flushButtons();
-          let formId = activeFormId;
-          if (!formId) {
-            formId = nextFormId++;
-            forms[formId] = { id: formId, action: baseUrl, method: "GET", hiddenFields: {} };
-          }
-          rawBlocks.push({
-            kind: "input",
-            text: value,
-            formId,
-            inputName: name || "q",
-            inputValue: value,
-            inputPlaceholder: cleanText(placeholder) || "Digite aqui e pressione Enter...",
-            centered: inCenter,
-          });
-        }
-        continue;
-      }
-      continue;
+    if (!label || label.length < 2) return;
+    if (shieldsEnabled && isTrackerUrl(href)) {
+      blockedTrackers++;
+      return;
     }
-
-    // Paired semantic tags
-    const tag = (match[6] ?? "").toLowerCase();
-    const attrs = match[7] ?? "";
-    const inner = match[8] ?? "";
-
-    if (tag === "button") {
-      const label = cleanText(inner) || "Botao";
-      const formId = activeFormId ?? 0;
-      pendingButtons.push({ label, formId });
-      continue;
-    }
+    const key = `${label}|${href}`;
+    if (seenLinkKeys.has(key)) return;
+    seenLinkKeys.add(key);
 
     flushButtons();
+    const idx = links.length + 1;
+    links.push({ index: idx, text: label, href });
+    rawBlocks.push({ kind: "link", text: label, href, linkIndex: idx });
+  };
 
-    if (tag === "a") {
-      const hrefRaw = getAttr(attrs, "href");
-      const resolved = resolveHref(hrefRaw, baseUrl);
-      if (!resolved) continue;
+  // Real tag-by-tag tokenizer (handles arbitrary nesting cleanly!)
+  let pos = 0;
+  const len = bodyHtml.length;
+
+  while (pos < len && rawBlocks.length < 320) {
+    const lt = bodyHtml.indexOf("<", pos);
+    if (lt === -1) {
+      const tail = bodyHtml.slice(pos);
+      if (skipDepth === 0) {
+        if (inButton) buttonText += tail;
+        else if (activeAnchorHref) activeAnchorText += tail;
+        else textBuf += tail;
+      }
+      break;
+    }
+
+    if (lt > pos && skipDepth === 0) {
+      const chunk = bodyHtml.slice(pos, lt);
+      if (inButton) buttonText += chunk;
+      else if (activeAnchorHref) activeAnchorText += chunk;
+      else textBuf += chunk;
+    }
+
+    const gt = bodyHtml.indexOf(">", lt + 1);
+    if (gt === -1) break;
+    pos = gt + 1;
+
+    const rawTag = bodyHtml.slice(lt + 1, gt).trim();
+    if (!rawTag || rawTag.startsWith("!")) continue;
+
+    const isClosing = rawTag.startsWith("/");
+    const selfClosing = rawTag.endsWith("/");
+    const cleanTag = rawTag.replace(/^\/|\/$/g, "").trim();
+    const spaceIdx = cleanTag.search(/\s/);
+    const tagName = (spaceIdx === -1 ? cleanTag : cleanTag.slice(0, spaceIdx)).toLowerCase();
+    const attrs = spaceIdx === -1 ? "" : cleanTag.slice(spaceIdx + 1);
+
+    if (SKIP_TAGS.has(tagName)) {
+      if (isClosing) skipDepth = Math.max(0, skipDepth - 1);
+      else if (!selfClosing) skipDepth++;
+      continue;
+    }
+    if (skipDepth > 0) continue;
+
+    if (tagName === "center") {
+      if (isClosing) {
+        flushText();
+        flushButtons();
+        inCenter = Math.max(0, inCenter - 1);
+      } else {
+        flushText();
+        inCenter++;
+      }
+      continue;
+    }
+
+    if (tagName === "form") {
+      if (isClosing) {
+        flushText();
+        flushButtons();
+        activeFormId = null;
+      } else {
+        flushText();
+        const actionRaw = getAttr(attrs, "action") || baseUrl;
+        const action = resolveHref(actionRaw, baseUrl) ?? baseUrl;
+        const method = getAttr(attrs, "method").toUpperCase() === "POST" ? "POST" : "GET";
+        const id = nextFormId++;
+        forms[id] = { id, action, method, hiddenFields: {} };
+        activeFormId = id;
+      }
+      continue;
+    }
+
+    if (tagName === "a") {
+      if (isClosing) {
+        flushAnchor();
+      } else {
+        flushText();
+        const resolved = resolveHref(getAttr(attrs, "href"), baseUrl);
+        if (resolved) {
+          activeAnchorHref = resolved;
+          activeAnchorText = "";
+        }
+      }
+      continue;
+    }
+
+    if (tagName === "button") {
+      if (isClosing) {
+        const label = cleanText(buttonText) || "Botao";
+        pendingButtons.push({ label, formId: activeFormId ?? 0 });
+        inButton = false;
+        buttonText = "";
+      } else {
+        flushText();
+        inButton = true;
+        buttonText = "";
+      }
+      continue;
+    }
+
+    if (tagName === "img" && !isClosing) {
+      const srcRaw = pickImageSrc(attrs);
+      const resolved = resolveHref(srcRaw, baseUrl);
+      if (!resolved || seenImages.has(resolved)) continue;
       if (shieldsEnabled && isTrackerUrl(resolved)) {
         blockedTrackers++;
         continue;
       }
-      const label = cleanText(inner);
-      if (!label || label.length < 2) continue;
-      const key = `${label}|${resolved}`;
-      if (seenLinkKeys.has(key)) continue;
-      seenLinkKeys.add(key);
+      const wAttr = Number.parseInt(getAttr(attrs, "width"), 10);
+      const hAttr = Number.parseInt(getAttr(attrs, "height"), 10);
+      if ((wAttr > 0 && wAttr <= 8) || (hAttr > 0 && hAttr <= 8)) continue;
 
-      const idx = links.length + 1;
-      links.push({ index: idx, text: label, href: resolved });
-      rawBlocks.push({ kind: "link", text: label, href: resolved, linkIndex: idx });
+      seenImages.add(resolved);
+      const alt = cleanText(getAttr(attrs, "alt")) || "Imagem";
+      flushText();
+      flushButtons();
+      rawBlocks.push({ kind: "image", text: alt, imgSrc: resolved, imgAlt: alt, centered: inCenter > 0 });
       continue;
     }
 
-    const text = cleanText(inner);
-    if (!text) continue;
+    if (tagName === "input" && !isClosing) {
+      const type = (getAttr(attrs, "type") || "text").toLowerCase();
+      const name = getAttr(attrs, "name");
+      const value = getAttr(attrs, "value");
+      const placeholder = getAttr(attrs, "placeholder") || getAttr(attrs, "title") || getAttr(attrs, "aria-label");
 
-    if (tag === "td") {
-      // Extract clickable link inside table cell (e.g. DuckDuckGo Lite / Hacker News)
-      const innerLink = inner.match(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
-      if (innerLink) {
-        const resolved = resolveHref(innerLink[1]!, baseUrl);
-        const label = cleanText(innerLink[2]!);
-        if (resolved && label.length >= 2 && !(shieldsEnabled && isTrackerUrl(resolved))) {
-          const key = `${label}|${resolved}`;
-          if (!seenLinkKeys.has(key)) {
-            seenLinkKeys.add(key);
-            const idx = links.length + 1;
-            links.push({ index: idx, text: label, href: resolved });
-            rawBlocks.push({ kind: "link", text: label, href: resolved, linkIndex: idx });
-          }
+      if (type === "hidden") {
+        if (activeFormId && name && forms[activeFormId]) {
+          forms[activeFormId]!.hiddenFields[name] = value;
         }
         continue;
       }
-      // Otherwise capture descriptive snippet text (>= 20 chars)
-      if (text.length >= 20) {
-        rawBlocks.push({ kind: "text", text });
+      if (type === "submit" || type === "button") {
+        flushText();
+        pendingButtons.push({
+          label: cleanText(value) || "Enviar",
+          formId: activeFormId ?? 0,
+          name: name || undefined,
+          value: value || undefined,
+        });
+        continue;
+      }
+      if (type === "text" || type === "search" || type === "email" || type === "url" || type === "") {
+        flushText();
+        flushButtons();
+        let formId = activeFormId;
+        if (!formId) {
+          formId = nextFormId++;
+          forms[formId] = { id: formId, action: baseUrl, method: "GET", hiddenFields: {} };
+        }
+        rawBlocks.push({
+          kind: "input",
+          text: value,
+          formId,
+          inputName: name || "q",
+          inputValue: value,
+          inputPlaceholder: cleanText(placeholder) || "Digite aqui e pressione Enter...",
+          centered: inCenter > 0,
+        });
       }
       continue;
     }
 
-    if (tag === "h1") {
-      rawBlocks.push({ kind: "h1", text, centered: inCenter });
-    } else if (tag === "h2" || tag === "h3") {
-      rawBlocks.push({ kind: "h2", text, centered: inCenter });
-    } else if (tag === "li") {
-      rawBlocks.push({ kind: "bullet", text });
-      const innerLink = inner.match(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
-      if (innerLink) {
-        const resolved = resolveHref(innerLink[1]!, baseUrl);
-        const label = cleanText(innerLink[2]!);
-        if (resolved && label && !(shieldsEnabled && isTrackerUrl(resolved))) {
-          const key = `${label}|${resolved}`;
-          if (!seenLinkKeys.has(key)) {
-            seenLinkKeys.add(key);
-            const idx = links.length + 1;
-            links.push({ index: idx, text: label, href: resolved });
-            rawBlocks.push({ kind: "link", text: label, href: resolved, linkIndex: idx });
-          }
-        }
-      }
-    } else if (tag === "pre") {
-      rawBlocks.push({ kind: "code", text });
-    } else {
-      rawBlocks.push({ kind: "text", text, centered: inCenter });
+    if (tagName === "hr") {
+      flushText();
+      flushButtons();
+      rawBlocks.push({ kind: "hr", text: "" });
+      continue;
+    }
+
+    if (tagName === "h1") {
+      flushText();
+      inHeading = isClosing ? null : "h1";
+      continue;
+    }
+    if (tagName === "h2" || tagName === "h3") {
+      flushText();
+      inHeading = isClosing ? null : "h2";
+      continue;
+    }
+    if (tagName === "li") {
+      flushText();
+      inListItem = !isClosing;
+      continue;
+    }
+    if (tagName === "pre") {
+      flushText();
+      inPre = !isClosing;
+      continue;
+    }
+    if (BLOCK_TAGS.has(tagName)) {
+      flushText();
     }
   }
 
+  flushAnchor();
+  flushText();
   flushButtons();
 
-  let blocks = compactShortLinksToNav(rawBlocks);
-
-  if (blocks.length === 0) {
-    const plain = sanitizeTerminalText(decodeHtmlEntities(bodyHtml.replace(/<[^>]+>/g, "\n")));
-    for (const line of plain.split("\n")) {
-      const t = line.trim();
-      if (t) blocks.push({ kind: "text", text: t });
-      if (blocks.length >= 200) break;
-    }
-  }
+  const blocks = compactShortLinksToNav(rawBlocks);
 
   return {
     title,
