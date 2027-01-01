@@ -347,39 +347,54 @@ export class TerminalApp implements WindowApp {
     const sub = parts[1];
 
     if (!sub) {
-      this.actions.openFiles(cwd);
-      this.pushOutput("[SFTP] Abrindo Gerenciador SFTP remoto...", "info");
+      this.actions.openSftpManager();
+      this.pushOutput("[SFTP] Abrindo Gerenciador SFTP (PC Real / VFS <-> Remoto)...", "info");
       this.actions.requestRender();
       return;
     }
 
+    const args = parts.slice(2);
+    let forceMode: "host" | "vfs" | null = this.isNativeLinux ? "host" : null;
+    const filtered: string[] = [];
+    for (const a of args) {
+      if (a === "--host") forceMode = "host";
+      else if (a === "--vfs") forceMode = "vfs";
+      else filtered.push(a);
+    }
+
     try {
       if (sub === "ls") {
-        const dir = parts[2] ? (parts[2].startsWith("/") ? parts[2] : `${cwd.replace(/\/+$/, "")}/${parts[2]}`) : cwd;
+        const dir = filtered[0] ? (filtered[0].startsWith("/") ? filtered[0] : `${cwd.replace(/\/+$/, "")}/${filtered[0]}`) : cwd;
         const list = await ssh.listDir(dir);
         this.pushOutput(list.map((e) => `${e.mode} ${String(e.size).padStart(8)} ${e.name}${e.type === "dir" ? "/" : ""}`).join("\n") || "(vazio)", "normal");
-      } else if (sub === "get" && parts[2]) {
-        const remote = parts[2].startsWith("/") ? parts[2] : `${cwd.replace(/\/+$/, "")}/${parts[2]}`;
+      } else if (sub === "get" && filtered[0]) {
+        const remote = filtered[0].startsWith("/") ? filtered[0] : `${cwd.replace(/\/+$/, "")}/${filtered[0]}`;
         const baseName = path.posix.basename(remote);
-        if (this.isNativeLinux) {
-          const localDest = parts[3] ? path.resolve(this.nativeCwd, parts[3]) : path.join(this.nativeCwd, baseName);
+        const destArg = filtered[1];
+        const useHost = forceMode !== "vfs";
+        if (useHost) {
+          const baseDir = this.isNativeLinux ? this.nativeCwd : process.cwd();
+          const localDest = destArg ? path.resolve(baseDir, destArg) : path.join(baseDir, baseName);
           await ssh.sftpDownloadToHost(remote, localDest);
-          this.pushOutput(`[SFTP] Baixado ${remote} -> ${localDest}`, "info");
+          this.pushOutput(`[SFTP] Baixado ${remote} -> PC Real: ${localDest}`, "info");
         } else {
           const content = await ssh.readFile(remote);
-          const vfsDest = parts[3] ? parts[3] : `${this.kernel.homeDir}/Downloads/${baseName}`;
+          const vfsDest = destArg ? destArg : `${this.kernel.homeDir}/Downloads/${baseName}`;
           this.kernel.vfs.writeFile(vfsDest, content, this.kernel.config.username);
           this.pushOutput(`[SFTP] Baixado ${remote} -> VFS:${vfsDest} (${content.length} bytes)`, "info");
         }
-      } else if (sub === "put" && parts[2]) {
-        const localSrc = parts[2];
+      } else if (sub === "put" && filtered[0]) {
+        const localSrc = filtered[0];
         const baseName = path.basename(localSrc);
-        const remoteDest = parts[3]
-          ? (parts[3].startsWith("/") ? parts[3] : `${cwd.replace(/\/+$/, "")}/${parts[3]}`)
+        const remoteDest = filtered[1]
+          ? (filtered[1].startsWith("/") ? filtered[1] : `${cwd.replace(/\/+$/, "")}/${filtered[1]}`)
           : `${cwd.replace(/\/+$/, "")}/${baseName}`;
-        if (this.isNativeLinux) {
-          await ssh.sftpUploadFromHost(path.resolve(this.nativeCwd, localSrc), remoteDest);
-          this.pushOutput(`[SFTP] Enviado ${localSrc} -> ${remoteDest}`, "info");
+        const useHost = forceMode !== "vfs";
+        if (useHost) {
+          const baseDir = this.isNativeLinux ? this.nativeCwd : process.cwd();
+          const resolved = path.resolve(baseDir, localSrc);
+          await ssh.sftpUploadFromHost(resolved, remoteDest);
+          this.pushOutput(`[SFTP] Enviado PC Real: ${resolved} -> ${remoteDest}`, "info");
         } else {
           const vfsPath = localSrc.startsWith("/") ? localSrc : `${this.shell.cwd}/${localSrc}`;
           const content = this.kernel.vfs.readFile(vfsPath);
@@ -387,7 +402,7 @@ export class TerminalApp implements WindowApp {
           this.pushOutput(`[SFTP] Enviado VFS:${vfsPath} -> ${remoteDest} (${content.length} bytes)`, "info");
         }
       } else {
-        this.pushOutput("Uso SFTP: sftp ls [dir] | sftp get <remoto> [local] | sftp put <local> [remoto]", "info");
+        this.pushOutput("Uso SFTP: sftp ls [dir] | sftp get [--host|--vfs] <remoto> [local] | sftp put [--host|--vfs] <local> [remoto]", "info");
       }
     } catch (err) {
       this.pushOutput(`[SFTP erro] ${(err as Error).message}`, "error");
