@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PocketOS — Portal Oficial Open-Source</title>
+  <meta name="description" content="Mini sistema operacional estilo Debian no terminal com compositor TUI TrueColor 24-bit, mouse, SSH/SFTP Remote Desktop, PocketBrave, temas OLED e ISO bootável.">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'neutral-20': '#2D3039',
+            'neutral-30': '#444650',
+            'neutral-70': '#A9ABB6',
+            'light-primary': '#B80035',
+            'light-primary-container': '#E11D48',
+            'light-on-primary-container': '#FFFAF9',
+            'light-secondary': '#006E2F',
+            'light-secondary-container': '#6BFF8F',
+            'light-on-secondary-container': '#007432',
+            'light-tertiary': '#006855',
+            'light-error': '#BA1A1A',
+            'light-surface': '#FAF8FF',
+            'light-surface-container-lowest': '#FFFFFF',
+            'light-surface-container-low': '#F2F3FF',
+            'light-surface-container': '#ECEDF9',
+            'light-surface-container-high': '#E6E7F3',
+            'light-on-surface': '#181B24',
+            'light-on-surface-variant': '#5C3F40',
+            'light-outline-variant': '#E5BDBE',
+            'dark-primary': '#FFB3B6',
+            'dark-primary-container': '#E11D48',
+            'dark-on-primary-container': '#FFFAF9',
+            'dark-secondary': '#4AE176',
+            'dark-secondary-container': '#00B954',
+            'dark-on-secondary-container': '#004119',
+            'dark-tertiary': '#74D8BD',
+            'dark-error': '#FFB4AB',
+            'dark-surface': '#10131B',
+            'dark-surface-container-lowest': '#0B0E16',
+            'dark-surface-container-low': '#181B24',
+            'dark-surface-container': '#1C1F28',
+            'dark-surface-container-high': '#272A32',
+            'dark-on-surface': '#E0E2ED',
+          },
+          fontFamily: {
+            display: ['"Space Grotesk"', 'sans-serif'],
+            headline: ['"Space Grotesk"', 'sans-serif'],
+            title: ['"Space Grotesk"', 'sans-serif'],
+            body: ['"Ubuntu"', 'sans-serif'],
+            label: ['"Space Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .pocketos-grid-bg {
+      background-image: radial-gradient(rgba(169, 171, 182, 0.14) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    .pocketos-window-shadow {
+      box-shadow: 10px 10px 0px 0px rgba(11, 14, 22, 0.85);
+    }
+    html.oled body,
+    html.oled .oled-surface {
+      background-color: #000000 !important;
+    }
+    /* Smooth scroll reveal inspired by modern landing pages */
+    .reveal {
+      opacity: 0;
+      transform: translateY(26px);
+      transition: opacity 620ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 620ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .reveal.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .diff-line {
+      opacity: 0;
+      transform: translateX(-10px);
+      transition: opacity 320ms ease-out, transform 320ms ease-out;
+    }
+    .diff-visible .diff-line {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .reveal, .diff-line { opacity: 1; transform: none; transition: none; }
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-dark-primary-container selection:text-dark-on-primary-container">
+  <!-- Top scroll progress bar -->
+  <div id="scroll-progress" class="fixed top-0 left-0 h-[3px] bg-dark-primary-container z-50 w-0 transition-[width] duration-75"></div>
+
+  <div class="min-h-screen flex flex-col pocketos-grid-bg">
+    <!-- Top OS System Bar -->
+    <header class="sticky top-0 z-40 oled-surface bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-lowest/95 backdrop-blur border-b border-light-outline-variant dark:border-neutral-20">
+      <div class="max-w-6xl mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-6">
+          <a href="#topo" class="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-light-primary-container dark:bg-dark-primary-container text-white font-label text-sm font-bold">
+            <span>❖</span>
+            <span>PocketOS</span>
+          </a>
+          <nav aria-label="Navegação principal" class="hidden md:flex items-center gap-5 font-label text-xs">
+            <a href="#sobre" class="text-light-on-surface-variant dark:text-neutral-70 hover:text-light-primary dark:hover:text-white transition-colors">Sobre</a>
+            <a href="#prints" class="text-light-on-surface-variant dark:text-neutral-70 hover:text-light-primary dark:hover:text-white transition-colors">Prints</a>
+            <a href="#health" class="text-light-on-surface-variant dark:text-neutral-70 hover:text-light-primary dark:hover:text-white transition-colors">Health Check</a>
+            <a href="#changelog" class="text-light-on-surface-variant dark:text-neutral-70 hover:text-light-primary dark:hover:text-white transition-colors">Changelog Diff</a>
+            <a href="#github" class="text-light-on-surface-variant dark:text-neutral-70 hover:text-light-primary dark:hover:text-white transition-colors">PRs &amp; Issues</a>
+            <a href="#comunidade" class="text-light-on-surface-variant dark:text-neutral-70 hover:text-light-primary dark:hover:text-white transition-colors">Criador</a>
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="theme-cycle-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 font-label text-xs hover:border-dark-primary-container transition-colors">
+            <span class="material-symbols-outlined text-sm" aria-hidden="true">contrast</span>
+            <span id="theme-cycle-label">Dark</span>
+          </button>
+          <a href="https://github.com/Leosdc/PocketOS" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container font-label text-xs transition-colors">
+            <span class="material-symbols-outlined text-sm" aria-hidden="true">code</span>
+            <span>Leosdc/PocketOS</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="topo" class="flex-1 w-full max-w-6xl mx-auto px-6 py-10 flex flex-col gap-20">
+
+      <!-- HERO -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center pt-4 reveal">
+        <div class="lg:col-span-6 flex flex-col gap-5">
+          <div class="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20">
+            <span class="inline-block w-2 h-2 rounded-full bg-dark-secondary animate-pulse"></span>
+            <span class="font-label text-xs text-light-secondary dark:text-dark-secondary">v1.0.1 • DEBIAN 12 • OPEN-SOURCE MIT</span>
+          </div>
+
+          <h1 class="font-display text-4xl md:text-5xl font-bold leading-tight tracking-tight">
+            Um sistema Linux com GUI, mouse e SSH remoto — direto no terminal.
+          </h1>
+
+          <p class="font-body text-base text-light-on-surface-variant dark:text-neutral-70 leading-relaxed max-w-prose">
+            <strong>PocketOS</strong> traz compositor TUI TrueColor 24-bit, mouse interativo, <strong>SSH/SFTP Remote Desktop</strong>, navegador <strong>PocketBrave</strong>, loja <strong>PocketStore (APT)</strong>, temas <strong>OLED (#000000)</strong> e uma <strong>.ISO bootável UEFI/BIOS</strong> instalável em qualquer PC.
+          </p>
+
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <a href="https://github.com/Leosdc/PocketOS" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-dark-primary-container text-white font-label text-sm font-bold hover:opacity-90 transition-opacity">
+              <span class="material-symbols-outlined text-base" aria-hidden="true">download</span>
+              <span>Ver no GitHub</span>
+            </a>
+            <a href="#health" class="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container font-label text-sm font-bold transition-colors">
+              <span class="material-symbols-outlined text-base" aria-hidden="true">monitoring</span>
+              <span>Health Check ao Vivo</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Interactive Terminal Window -->
+        <div class="lg:col-span-6">
+          <div class="rounded border border-dark-primary-container oled-surface bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest pocketos-window-shadow overflow-hidden">
+            <div class="flex items-center justify-between px-4 py-1.5 bg-dark-primary-container text-white font-label text-xs font-bold">
+              <span>[SSH] Terminal — /home/pocket</span>
+              <span aria-hidden="true">[─][▢][×]</span>
+            </div>
+            <div class="p-4 flex flex-col gap-3 font-label text-xs">
+              <p class="text-dark-primary">[SSH/SFTP] Conectado em pocket@debian-host | Comandos: sftp get/put/ls, nano, files, store</p>
+              <div class="flex items-center gap-1.5 text-light-secondary dark:text-dark-secondary">
+                <span>[SSH] pocket@debian-host:~$</span>
+                <span id="term-cmd" class="text-light-on-surface dark:text-dark-on-surface">neofetch</span>
+              </div>
+              <pre id="term-out" class="p-3 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 overflow-x-auto leading-relaxed tabular-nums">OS       PocketOS 1.0 (Debian 12 Bookworm)
+WM       PocketWM (VT100 + SGR Mouse + 24-bit TrueColor)
+THEMES   8 paletas (3 temas OLED #000000)
+REMOTE   SSH PTY embutido + SFTP 2 paineis + Ctrl+C/X/V
+ISO      UEFI + Legacy BIOS + Instalador TUI whiptail</pre>
+              <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-light-outline-variant dark:border-neutral-20">
+                <span class="text-light-on-surface-variant dark:text-neutral-70">Testar:</span>
+                <button type="button" data-tcmd="neofetch" class="tcmd-btn px-2.5 py-1 rounded bg-dark-primary-container text-white">neofetch</button>
+                <button type="button" data-tcmd="sftp" class="tcmd-btn px-2.5 py-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20">sftp ls</button>
+                <button type="button" data-tcmd="iso" class="tcmd-btn px-2.5 py-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20">npm run build:iso</button>
+                <button type="button" data-tcmd="store" class="tcmd-btn px-2.5 py-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20">store</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SOBRE + MÓDULOS INTERATIVOS -->
+      <section id="sobre" class="flex flex-col gap-6 scroll-mt-20 reveal">
+        <div>
+          <p class="font-label text-xs text-dark-primary-container uppercase tracking-wider">01 · Arquitetura &amp; Módulos</p>
+          <h2 class="font-headline text-3xl font-bold mt-1">Sobre o PocketOS</h2>
+          <p class="font-body text-base text-light-on-surface-variant dark:text-neutral-70 max-w-2xl mt-1">
+            Nascido para ser um mini Linux portátil no PowerShell e evoluído para uma <strong>GUI remota via SSH/SFTP</strong> e <strong>distribuição Debian 12 bootável</strong>. Clique em qualquer módulo abaixo:
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div class="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <button type="button" data-app="ssh" class="app-tile p-4 rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-dark-primary-container flex flex-col items-center gap-1.5 font-label text-xs transition-colors">
+              <span class="text-sm font-bold">[ ⇄ ]</span><span>SSH Remoto</span>
+            </button>
+            <button type="button" data-app="sftp" class="app-tile p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container flex flex-col items-center gap-1.5 font-label text-xs transition-colors">
+              <span class="text-sm font-bold">[ ⇅ ]</span><span>SFTP</span>
+            </button>
+            <button type="button" data-app="files" class="app-tile p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container flex flex-col items-center gap-1.5 font-label text-xs transition-colors">
+              <span class="text-sm font-bold">[ ▤ ]</span><span>Arquivos</span>
+            </button>
+            <button type="button" data-app="terminal" class="app-tile p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container flex flex-col items-center gap-1.5 font-label text-xs transition-colors">
+              <span class="text-sm font-bold">[ &gt;_ ]</span><span>Terminal</span>
+            </button>
+            <button type="button" data-app="brave" class="app-tile p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container flex flex-col items-center gap-1.5 font-label text-xs transition-colors">
+              <span class="text-sm font-bold">[ ◎ ]</span><span>PocketBrave</span>
+            </button>
+            <button type="button" data-app="store" class="app-tile p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container flex flex-col items-center gap-1.5 font-label text-xs transition-colors">
+              <span class="text-sm font-bold">[ ⊞ ]</span><span>PocketStore</span>
+            </button>
+            <button type="button" data-app="sysmon" class="app-tile p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container flex flex-col items-center gap-1.5 font-label text-xs transition-colors">
+              <span class="text-sm font-bold">[▁▃▆]</span><span>SysMon</span>
+            </button>
+            <button type="button" data-app="config" class="app-tile p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container flex flex-col items-center gap-1.5 font-label text-xs transition-colors">
+              <span class="text-sm font-bold">[ ❖ ]</span><span>Config</span>
+            </button>
+          </div>
+
+          <div class="lg:col-span-5 p-6 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 flex flex-col justify-between gap-4">
+            <div class="flex flex-col gap-2">
+              <span class="font-label text-xs text-dark-primary-container font-bold">MÓDULO NATIVO</span>
+              <h3 id="app-title" class="font-headline text-2xl font-bold">SSH Remoto</h3>
+              <p id="app-desc" class="font-body text-sm text-light-on-surface-variant dark:text-neutral-70 leading-relaxed">
+                Conecta a qualquer servidor Linux via senha (mascarada) ou chave privada ~/.ssh, alimenta o Desktop com as pastas reais do servidor e abre PTY embutido para tmux/htop/vim dentro da janela.
+              </p>
+            </div>
+            <div class="p-3 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-neutral-20 font-label text-xs text-light-secondary dark:text-dark-secondary">
+              <span id="app-cmd">$ ssh usuario@servidor -p 22</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- GALERIA DE PRINTS DO SISTEMA -->
+      <section id="prints" class="flex flex-col gap-6 scroll-mt-20 reveal">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p class="font-label text-xs text-dark-primary-container uppercase tracking-wider">02 · Galeria Interativa</p>
+            <h2 class="font-headline text-3xl font-bold mt-1">Prints do PocketOS em Ação</h2>
+          </div>
+          <div class="flex flex-wrap gap-2" role="tablist" aria-label="Selecionar print do sistema">
+            <button type="button" data-shot="desktop" class="shot-btn px-3 py-1.5 rounded bg-dark-primary-container text-white font-label text-xs">Desktop + SSH</button>
+            <button type="button" data-shot="sftp" class="shot-btn px-3 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 font-label text-xs">SFTP 2 Painéis</button>
+            <button type="button" data-shot="editor" class="shot-btn px-3 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 font-label text-xs">Editor Syntax</button>
+            <button type="button" data-shot="store" class="shot-btn px-3 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 font-label text-xs">PocketStore APT</button>
+          </div>
+        </div>
+
+        <!-- Live Terminal-Authentic Mockup Stage -->
+        <div class="rounded-md border border-dark-primary-container bg-[#0B0E16] pocketos-window-shadow overflow-hidden font-label text-xs text-[#E0E2ED]">
+          <div class="flex items-center justify-between px-4 py-2 bg-[#E11D48] text-white font-bold">
+            <span id="shot-win-title">[SSH] Desktop — pocket@debian-host | Linux 6.8</span>
+            <span>[─][▢][×]</span>
+          </div>
+          <div id="shot-stage" class="p-6 min-h-[290px] pocketos-grid-bg flex flex-col justify-between gap-4">
+            <!-- Populated dynamically with safe DOM nodes -->
+          </div>
+          <div class="px-4 py-1.5 bg-[#080A10] border-t border-[#2D3039] flex items-center justify-between text-[11px]">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 bg-[#E11D48] text-white font-bold">❖ PocketOS</span>
+              <span id="shot-task-label" class="px-2 py-0.5 bg-[#1C1F28] text-[#E0E2ED]">[SSH] Terminal</span>
+            </div>
+            <span class="text-[#4AE176] tabular-nums">[SSH:debian-host] RAM: 1859/15853M • OLED Ready</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- HEALTH CHECK DO REPO & ISSUES (LIVE GITHUB API) -->
+      <section id="health" class="flex flex-col gap-6 scroll-mt-20 reveal">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p class="font-label text-xs text-dark-primary-container uppercase tracking-wider">03 · Telemetria Real</p>
+            <h2 class="font-headline text-3xl font-bold mt-1">Health Check do Repositório &amp; Issues</h2>
+            <p class="font-body text-sm text-light-on-surface-variant dark:text-neutral-70 mt-1">
+              Dados consultados em tempo real na API pública do GitHub (<code class="font-label">Leosdc/PocketOS</code>).
+            </p>
+          </div>
+          <button id="refresh-gh-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container font-label text-xs font-bold transition-colors">
+            <span class="material-symbols-outlined text-sm" aria-hidden="true">refresh</span>
+            <span id="health-sync-label">Sincronizar GitHub</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <article class="p-5 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between font-label text-xs">
+              <span class="text-light-on-surface-variant dark:text-neutral-70">REPOSITÓRIO</span>
+              <span id="hc-repo-badge" class="text-light-secondary dark:text-dark-secondary font-bold">HEALTHY</span>
+            </div>
+            <p id="hc-stars" class="font-headline text-2xl font-bold tabular-nums">Carregando...</p>
+            <p id="hc-meta" class="font-label text-xs text-light-on-surface-variant dark:text-neutral-70">MIT • TypeScript</p>
+          </article>
+
+          <article class="p-5 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between font-label text-xs">
+              <span class="text-light-on-surface-variant dark:text-neutral-70">ISSUES HEALTH</span>
+              <span id="hc-issues-badge" class="text-light-secondary dark:text-dark-secondary font-bold">CHECK</span>
+            </div>
+            <p id="hc-issues-count" class="font-headline text-2xl font-bold tabular-nums">-- abertas</p>
+            <p id="hc-issues-sub" class="font-label text-xs text-light-on-surface-variant dark:text-neutral-70">Monitoramento contínuo</p>
+          </article>
+
+          <article class="p-5 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between font-label text-xs">
+              <span class="text-light-on-surface-variant dark:text-neutral-70">PULL REQUESTS</span>
+              <span class="text-dark-tertiary font-bold">FLOW</span>
+            </div>
+            <p id="hc-prs-count" class="font-headline text-2xl font-bold tabular-nums">-- PRs</p>
+            <p id="hc-prs-sub" class="font-label text-xs text-light-on-surface-variant dark:text-neutral-70">dev ➔ main protegido</p>
+          </article>
+
+          <article class="p-5 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between font-label text-xs">
+              <span class="text-light-on-surface-variant dark:text-neutral-70">ÚLTIMO PUSH</span>
+              <span class="text-light-secondary dark:text-dark-secondary font-bold">LIVE</span>
+            </div>
+            <p id="hc-pushed" class="font-headline text-2xl font-bold tabular-nums">--</p>
+            <p id="hc-branch" class="font-label text-xs text-light-on-surface-variant dark:text-neutral-70">branch: main / dev</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- CHANGELOG DIFF ANIMADO NO SCROLL -->
+      <section id="changelog" class="flex flex-col gap-6 scroll-mt-20 reveal">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p class="font-label text-xs text-dark-primary-container uppercase tracking-wider">04 · Evolução do Sistema</p>
+            <h2 class="font-headline text-3xl font-bold mt-1">Diff Interativo dos Changelogs</h2>
+            <p class="font-body text-sm text-light-on-surface-variant dark:text-neutral-70 mt-1">
+              Veja exatamente o que mudou entre cada marco do PocketOS no formato <code class="font-label">git diff</code>.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-diff="v101" class="diff-tab-btn px-3 py-1.5 rounded bg-dark-primary-container text-white font-label text-xs">v1.0.0 → v1.0.1</button>
+            <button type="button" data-diff="v100" class="diff-tab-btn px-3 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 font-label text-xs">v0.1.0 → v1.0.0</button>
+          </div>
+        </div>
+
+        <div id="diff-box" class="rounded-md border border-light-outline-variant dark:border-neutral-20 bg-[#0B0E16] text-[#E0E2ED] overflow-hidden font-label text-xs pocketos-window-shadow">
+          <div class="px-4 py-2 bg-[#181B24] border-b border-[#2D3039] flex items-center justify-between">
+            <span id="diff-header" class="text-[#74D8BD]">diff --git a/CHANGELOG.md b/CHANGELOG.md (v1.0.0 → v1.0.1)</span>
+            <span id="diff-stats" class="text-[#4AE176] tabular-nums">+5 -2</span>
+          </div>
+          <div id="diff-lines" class="p-4 flex flex-col gap-1.5 overflow-x-auto leading-relaxed">
+            <!-- Animated diff lines injected safely via JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- PULL REQUESTS & ISSUES REAIS -->
+      <section id="github" class="flex flex-col gap-6 scroll-mt-20 reveal">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p class="font-label text-xs text-dark-primary-container uppercase tracking-wider">05 · GitHub ao Vivo</p>
+            <h2 class="font-headline text-3xl font-bold mt-1">Pull Requests &amp; Issues</h2>
+          </div>
+          <div class="inline-flex gap-1 p-1 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20" role="tablist">
+            <button role="tab" id="tab-prs" aria-selected="true" class="gh-tab px-4 py-1.5 rounded bg-dark-primary-container text-white font-label text-xs font-bold">Pull Requests</button>
+            <button role="tab" id="tab-issues" aria-selected="false" class="gh-tab px-4 py-1.5 rounded text-light-on-surface-variant dark:text-neutral-70 font-label text-xs font-bold">Issues</button>
+          </div>
+        </div>
+
+        <div id="gh-prs-panel" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        <div id="gh-issues-panel" hidden class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- SOBRE O CRIADOR & COLABORADORES -->
+      <section id="comunidade" class="flex flex-col gap-6 scroll-mt-20 reveal">
+        <div>
+          <p class="font-label text-xs text-dark-primary-container uppercase tracking-wider">06 · Comunidade Open-Source</p>
+          <h2 class="font-headline text-3xl font-bold mt-1">Criador &amp; Colaboradores</h2>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <!-- Creator card -->
+          <article class="lg:col-span-5 p-6 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-dark-primary-container flex flex-col justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <img id="creator-avatar" src="https://github.com/Leosdc.png" alt="Avatar de Leosdc" class="w-16 h-16 rounded-md border border-dark-primary-container object-cover bg-dark-surface">
+              <div>
+                <span class="font-label text-[11px] text-dark-primary-container font-bold">CRIADOR &amp; MANTENEDOR</span>
+                <h3 id="creator-name" class="font-headline text-2xl font-bold">Leosdc</h3>
+                <p id="creator-handle" class="font-label text-xs text-light-on-surface-variant dark:text-neutral-70">@Leosdc</p>
+              </div>
+            </div>
+            <p id="creator-bio" class="font-body text-sm text-light-on-surface-variant dark:text-neutral-70 leading-relaxed">
+              Idealizador do PocketOS — construindo ferramentas minimalistas de terminal, automação Linux e experiências TUI de alta performance.
+            </p>
+            <a href="https://github.com/Leosdc" target="_blank" rel="noopener noreferrer" class="self-start inline-flex items-center gap-1.5 px-4 py-2 rounded bg-dark-primary-container text-white font-label text-xs font-bold hover:opacity-90">
+              <span>Perfil no GitHub</span>
+              <span class="material-symbols-outlined text-sm" aria-hidden="true">open_in_new</span>
+            </a>
+          </article>
+
+          <!-- Contributors live list -->
+          <article class="lg:col-span-7 p-6 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="font-headline text-xl font-bold">Colaboradores</h3>
+                <span id="contrib-count" class="font-label text-xs text-light-secondary dark:text-dark-secondary">Carregando...</span>
+              </div>
+              <p class="font-body text-sm text-light-on-surface-variant dark:text-neutral-70 mt-1">
+                Lista sincronizada automaticamente com quem envia commits e Pull Requests para o repositório.
+              </p>
+              <div id="contributors-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4"></div>
+            </div>
+            <div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 flex flex-wrap items-center justify-between gap-2 font-label text-xs">
+              <span>Quer aparecer aqui? Faça um fork e abra um PR!</span>
+              <a href="https://github.com/Leosdc/PocketOS/pulls" target="_blank" rel="noopener noreferrer" class="text-dark-primary-container font-bold hover:underline">Contribuir →</a>
+            </div>
+          </article>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Taskbar Footer -->
+    <footer class="mt-16 oled-surface bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-t border-light-outline-variant dark:border-neutral-20">
+      <div class="max-w-6xl mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-4 font-label text-xs">
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 rounded bg-dark-primary-container text-white font-bold">❖ PocketOS</span>
+          <span class="text-light-on-surface-variant dark:text-neutral-70">Open-Source • Licença MIT</span>
+        </div>
+        <div class="text-light-secondary dark:text-dark-secondary tabular-nums">
+          github.com/Leosdc/PocketOS • Built with Spec-Driven Development
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

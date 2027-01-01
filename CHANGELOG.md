@@ -1,47 +1,58 @@
 # Changelog
 
-Todas as mudanças notáveis do **PocketOS** serão documentadas neste arquivo.
+All notable changes to **PocketOS** are documented in this file in **English** and **Português (Brasil)**.
+Todas as mudanças notáveis do **PocketOS** são documentadas neste arquivo em **Inglês** e **Português (Brasil)**.
 
-## [v1.0.0] - 2026-12-31
+**Language / Idioma:** [🇺🇸 English](#-english) · [🇧🇷 Português (Brasil)](#-português-brasil)
 
-### Destaques da Release Inicial Open-Source
-- **Compositor TUI TrueColor 24-bit & Mouse Interativo (SGR `?1003h` + `?1006h`)**: janelas flutuantes arrastáveis e redimensionáveis (`╝`), Z-index, barra de tarefas, Menu Iniciar, ícones no Desktop, Synchronized Output (`?2026h/l`) e 8 temas (incluindo **3 temas OLED 100% `#000000`**).
-- **BIOS Interativa & Boot `systemd`**: alocação de RAM, núcleos de CPU, idioma (`pt-BR` / `en-US`) e tema ao vivo.
-- **SSH & SFTP Remote Desktop**: GUI remota via `ssh2` com Desktop alimentado pelo servidor remoto, **Gerenciador SFTP de 2 painéis (Local ⇄ Remoto)**, **Arquivos** com `Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`F2`, **Editor** com Syntax Highlighting + salvamento SFTP (`Ctrl+S`), **SysMon** remoto e **Emulador VT100/TrueColor embutido** para rodar `tmux`/`htop`/`vim`/`agyio` dentro da janela.
-- **PocketBrave**: navegador web nativo usando a internet do PC com motor **Chromium/Edge Headless via CDP + Hybrid Text Overlay (estilo Browsh)** e **Brave Shields** bloqueando trackers/ads.
-- **PocketStore (APT GUI)** + **Builder `.ISO` Debian 12 Bootável Híbrida (UEFI + Legacy BIOS)** com menu GRUB bilíngue e instalador de disco (`npm run build:iso`).
+---
 
-### Detalhamento Técnico (`dev`)
+## 🇺🇸 English
 
-### Adicionado (`feat/iso-builder-and-i18n`)
-- **Internacionalização completa (`pt-BR` e `en-US`)** na BIOS, Desktop, Menu Iniciar, Configurações (troca ao vivo) e detecção automática via `POCKETOS_LANG` / `/proc/cmdline` (`pocketos.lang=...`).
-- **Pipeline de Build da `.ISO` Bootável Híbrida (UEFI + Legacy BIOS)** em `iso/` (`Dockerfile`, `build-iso.sh`, `pocketos-install.sh`) e `scripts/build-iso.ps1` (`npm run build:iso`) empacotando Debian 12 + Node 22 + Chromium + Wi-Fi/SSH + PocketOS + Instalador de Disco bilíngue.
-- **Hybrid Text Overlay (estilo Browsh)** no **PocketBrave** renderizando texto nítido por cima do screenshot TrueColor 24-bit do Chromium CDP.
+### [v1.0.1] - 2026-12-31
+#### Added
+- **Official GitHub Pages Portal (`site/`)**: interactive PocketOS web portal with smooth scroll animations, live GitHub REST API Health Check (repo, PRs, issues, contributors), animated Changelog `git diff` viewer, system gallery and Dark / OLED `#000000` / Light theme toggle, deployed automatically via `.github/workflows/pages.yml`.
+- **Interactive TUI Disk Installer (`whiptail`)**: replaced linear text prompts in `iso/pocketos-install.sh` with a themed visual installer featuring language menu (`EN-US` / `PT-BR`), disk picker, masked password box, confirmation summary and progress gauge.
+- **Dual-Pane SFTP Manager & Desktop Icons**: added `[ ⇅ ] SFTP` app (`Local ⇄ Remote` uploads/downloads) and single-width icons across Desktop, Start Menu, taskbar and window controls.
+- **PocketStore (APT GUI) & Native Debian Mode**: visual APT package manager + `POCKETOS_NATIVE=1` mode on the ISO with `openssh-server` and `sftp get/put/ls`.
+- **3 Pure-Black `#000000` OLED Themes**: *OLED Debian Pitch*, *OLED Midnight Cyan* and *OLED Amber Mono*.
 
-### Adicionado (`feat/ssh-remote-desktop`)
-- **SSH Remote Desktop (GUI via SSH/SFTP)** usando `ssh2`: aplicativo **SSH Conector** (`[SSH ]` no Desktop / Menu Iniciar / `ssh user@host` no Terminal) com autenticação por senha (mascarada e nunca salva em disco) ou chave privada (`~/.ssh`).
-- Ao conectar, o Desktop exibe as pastas e arquivos reais do servidor remoto, a taskbar mostra `[SSH: host]`, o **SysMon** monitora RAM/vCPUs/processos reais do servidor e o **Terminal** executa comandos diretamente no servidor remoto.
-- **Clipboard `Ctrl+C`, `Ctrl+X`, `Ctrl+V` e Renomear (`F2`)** no Gerenciador de Arquivos (local e SFTP/SSH remoto com `posixShellQuote` anti-injeção) e `Ctrl+C`/`Ctrl+X`/`Ctrl+V` de linhas + salvamento remoto via SFTP (`Ctrl+S`) no **Editor**.
+#### Fixed
+- **ISO Disk Footprint (`rsync -x`)**: added `--one-file-system` and excluded `/usr/lib/live/*` to prevent copying mounted SquashFS twice (~5 GB reduced to ~1.5–1.8 GB, 3x faster install).
+- **ISO Mouse & Boot**: replaced `gpm` with minimal `Xorg + fullscreen xterm` TrueColor 24-bit + `/dev/input/mice` fallback; included `/boot` inside SquashFS so installed disks boot cleanly without the ISO.
+- **Embedded SSH PTY**: added `DECCKM (?1h)` arrow support and SGR mouse forwarding for `tmux` and interactive TUIs.
 
-### Adicionado (`feat/pocket-brave-visual-engine`)
-- Motor de imagens reais **PNG (nativo via `node:zlib`) e JPEG (`jpeg-js`)** renderizado em **TrueColor 24-bit Half-Block (`▀`)** (2 pixels verticais por célula com composição alpha sobre o tema) + toggle `[Img: ON/OFF]`.
-- Suporte a **formulários, inputs de texto e botões interativos** (`<form>`, `<input>`, `<button>`) clicáveis e submetíveis diretamente dentro das páginas no **PocketBrave**.
-- Detecção real de charset (`UTF-8`, `ISO-8859-1`, `Windows-1252`) corrigindo acentuação em sites como Google e agrupamento horizontal de links curtos em barras de navegação.
+### [v1.0.0] - 2026-12-31
+#### Added
+- **24-bit TrueColor TUI Compositor & Window Manager**: double-buffered diff rendering, Synchronized Output (`?2026h/l`), anti-wrap protection, SGR Mouse (`?1003h` + `?1006h`), draggable & resizable (`╝`) windows, taskbar and Start Menu.
+- **Interactive BIOS & `systemd` Boot**: live RAM, vCPU, theme and bilingual (`pt-BR` / `en-US`) configuration.
+- **PocketKernel Standalone & Debian Shell**: persistent FHS VFS (`.pocketos/disk.json`), OOM process control, `sudo`, Linux coreutils, pipes, redirection, `.sh` execution, `&&`/`||`/`;` chaining and `Tab` autocomplete.
+- **SSH/SFTP Remote Desktop**: `ssh2` connector, remote Desktop icons, `Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`F2` in Files, syntax-highlighted Editor with SFTP save (`Ctrl+S`), remote SysMon and embedded VT100 PTY.
+- **PocketBrave Browser**: real internet access with Brave Shields, Chromium/Edge Headless CDP 24-bit rendering and Browsh-style text overlay.
+- **Bootable Debian 12 Hybrid ISO Builder**: UEFI + Legacy BIOS pipeline via Docker (`npm run build:iso`).
 
-### Adicionado (`feat/pocket-brave-browser`)
-- Navegador web nativo **PocketBrave** usando a internet real do PC (`fetch` nativo com timeout de 10s, limite de 2MB e sanitização anti-ANSI-injection), com **Brave Shields** (bloqueio e contador de scripts/trackers), página inicial Brave Origin, busca via DuckDuckGo Lite, barra de URL editável (`Ctrl+L`) e links clicáveis com o mouse.
-- Comandos reais de rede no Terminal Debian: `brave [url]`, `curl [-I] <url>` e `wget <url>` (salvando diretamente no VFS).
+---
 
-### Corrigido & Expandido (`fix/tui-mouse-and-linux-commands`)
-- Corrigida corrupção visual ao mover o mouse no Windows Terminal / PowerShell (desabilitado auto-wrap `?7l`, célula `(w-1, h-1)` protegida contra scroll implícito, Synchronized Output `?2026h/l`, posicionamento absoluto após caracteres não-ASCII, buffer de sequências SGR parciais, glifos single-width e frame scheduling em 60fps + `F5`/`Ctrl+R`).
-- Adicionados `sudo`, `su`, `id`, `df`, `du`, `stat`, `chmod`, `chown`, `rmdir`, `which`, `env`, `export`, `unset`, `lscpu`, `lsblk`, `ip`/`ifconfig`, `ping`, `sort`, `uniq`, `sed`, `diff`, `cal`, `man`, `md5sum`, `sha256sum`, `base64`, `seq`, `basename`, `dirname`, `bash`/`./script.sh`, `reboot`, `poweroff`, encadeamento `&&`/`||`/`;`, `apt search`/`show`/`upgrade` e autocomplete com `Tab`.
+## 🇧🇷 Português (Brasil)
 
-### Adicionado (`feat/pocketos-core`)
-- Motor TUI VT100 double-buffered com TrueColor 24-bit e parser SGR Mouse (`?1003h` + `?1006h`) com suporte a hover, clique, duplo clique, arraste e scroll.
-- 5 temas 24-bit (*Debian Classic*, *Catppuccin Mocha*, *Dracula*, *Nord Polar* e *Matrix CRT*).
-- Tela interativa de UEFI/BIOS Setup (RAM, vCPUs, tema ao vivo, hostname e usuário) e sequência animada de boot estilo `systemd`.
-- **PocketKernel Standalone** com VFS Linux FHS persistente (`.pocketos/disk.json`), escalonamento/processos com proteção OOM e pacotes `apt`.
-- **Shell Debian** com pipes (`|`), redirecionamento (`>`/`>>`), histórico e comandos padrão (`ls`, `cd`, `cat`, `grep`, `ps`, `free`, `neofetch`, `apt`, `nano`, etc.).
-- **Window Manager** com área de trabalho, ícones arrastáveis, janelas flutuantes com Z-index, barra de tarefas, menu Iniciar e atalhos Debian (`Ctrl+Alt+T` / `Alt+T` / `Alt+Tab`).
-- Aplicativos nativos em janela: **Terminal**, **Arquivos**, **Editor**, **Monitor de Sistema** e **Configurações**.
-- Suíte de testes unitários cobrindo VFS, PocketKernel, Shell Debian e parser de eventos SGR/teclado.
+### [v1.0.1] - 2026-12-31
+#### Adicionado
+- **Portal Oficial GitHub Pages (`site/`)**: portal web interativo do PocketOS com animações em scroll suave, Health Check ao vivo via API do GitHub (repo, PRs, issues, colaboradores), diff animado de changelogs, galeria de prints e alternador de tema Dark / OLED `#000000` / Claro, publicado automaticamente via `.github/workflows/pages.yml`.
+- **Instalador de Disco TUI Interativo (`whiptail`)**: substituiu prompts lineares em `iso/pocketos-install.sh` por interface visual com tema PocketOS, menu de idioma (`PT-BR` / `EN-US`), seletor de disco, senha mascarada, confirmação e barra de progresso (`gauge`).
+- **Gerenciador SFTP 2 Painéis & Ícones**: app `[ ⇅ ] SFTP` (`Local ⇄ Remoto` com Upload/Download) e ícones single-width no Desktop, Menu Iniciar, taskbar e janelas.
+- **PocketStore (APT GUI) & Modo Debian Nativo**: loja visual APT + modo `POCKETOS_NATIVE=1` na ISO com `openssh-server` e comandos `sftp get/put/ls`.
+- **3 Temas OLED `#000000` Puro**: *OLED Debian Pitch*, *OLED Midnight Cyan* e *OLED Amber Mono*.
+
+#### Corrigido
+- **Tamanho da Instalação na ISO (`rsync -x`)**: adicionado `--one-file-system` e exclusão de `/usr/lib/live/*` para evitar cópia duplicada do SquashFS (reduzindo de ~5 GB para ~1,5–1,8 GB, 3x mais rápido).
+- **Mouse e Boot na ISO**: substituído `gpm` por `Xorg + xterm fullscreen` TrueColor 24-bit + fallback `/dev/input/mice`; incluído `/boot` no SquashFS para boot real do HD após ejetar a ISO.
+- **PTY SSH Embutido**: suporte a `DECCKM (?1h)` nas setas e repasse de SGR Mouse para `tmux` e TUIs interativas.
+
+### [v1.0.0] - 2026-12-31
+#### Adicionado
+- **Compositor TUI TrueColor 24-bit & Window Manager**: double-buffer com diff rendering, Synchronized Output (`?2026h/l`), proteção anti-wrap, SGR Mouse (`?1003h` + `?1006h`), janelas arrastáveis/redimensionáveis (`╝`), barra de tarefas e Menu Iniciar.
+- **BIOS Interativa & Boot `systemd`**: alocação de RAM, vCPUs, tema ao vivo e suporte bilíngue (`pt-BR` / `en-US`).
+- **PocketKernel Standalone & Shell Debian**: VFS FHS persistente (`.pocketos/disk.json`), controle de processos com OOM, `sudo`, coreutils Linux, pipes, redirecionamento, scripts `.sh`, encadeamento `&&`/`||`/`;` e autocomplete `Tab`.
+- **SSH/SFTP Remote Desktop**: conector `ssh2`, ícones remotos no Desktop, `Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`F2` em Arquivos, Editor com Syntax Highlighting e salvamento SFTP (`Ctrl+S`), SysMon remoto e PTY VT100 embutido.
+- **Navegador PocketBrave**: acesso real à internet com Brave Shields, motor Chromium/Edge Headless CDP em 24-bit e text overlay estilo Browsh.
+- **Builder `.ISO` Debian 12 Híbrida**: pipeline UEFI + Legacy BIOS via Docker (`npm run build:iso`).
