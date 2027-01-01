@@ -22,62 +22,113 @@ export class SftpManagerApp implements WindowApp {
   private readonly isNativeLinux = process.platform === "linux" && process.env.POCKETOS_NATIVE === "1";
 
   private activePane: "local" | "remote" = "local";
-  private localDir: string;
+  private localSource: "host" | "vfs" = "host";
+  private hostDir: string = os.homedir();
+  private vfsDir: string;
   private remoteDir = "/";
   private localEntries: PaneEntry[] = [];
   private remoteEntries: PaneEntry[] = [];
   private localSel = 0;
   private remoteSel = 0;
+  private localScroll = 0;
+  private remoteScroll = 0;
   private busy = false;
-  private status = "Duplo clique abre pasta | Tab alterna painel | [Upload >>] / [<< Download]";
+  private status = "Tab: painel | H: PC Real/VFS | Duplo clique abre/transfere";
 
   constructor(kernel: PocketKernel, actions: DesktopActions) {
     this.kernel = kernel;
     this.actions = actions;
-    this.localDir = this.isNativeLinux ? os.homedir() : kernel.homeDir;
+    this.vfsDir = kernel.homeDir;
     const ssh = actions.getSshSession();
     if (ssh) this.remoteDir = ssh.info.homeDir;
     void this.refreshAll();
   }
 
+  private get currentLocalDir(): string {
+    return this.localSource === "host" ? this.hostDir : this.vfsDir;
+  }
+
+  private set currentLocalDir(value: string) {
+    if (this.localSource === "host") this.hostDir = value;
+    else this.vfsDir = value;
+  }
+
   public getTitle(): string {
     const ssh = this.actions.getSshSession();
-    return ssh ? `SFTP (Local <-> ${ssh.label})` : "SFTP Remoto (Desconectado)";
+    const origin = this.localSource === "host" ? "PC Real" : "VFS";
+    return ssh ? `SFTP (${origin} <-> ${ssh.label})` : `SFTP (${origin} | Desconectado)`;
+  }
+
+  public toggleLocalSource(): void {
+    if (this.isNativeLinux) {
+      this.status = "Modo ISO Nativo ja opera diretamente no disco do sistema.";
+      return;
+    }
+    this.localSource = this.localSource === "host" ? "vfs" : "host";
+    this.localSel = 0;
+    this.localScroll = 0;
+    this.loadLocal();
+    this.status =
+      this.localSource === "host"
+        ? `Origem local: PC Real (${this.hostDir})`
+        : `Origem local: VFS PocketOS (${this.vfsDir})`;
+    this.actions.requestRender();
+  }
+
+  private listWindowsDrives(): PaneEntry[] {
+    const drives: PaneEntry[] = [];
+    for (let code = 65; code <= 90; code++) {
+      const root = `${String.fromCharCode(code)}:\\`;
+      try {
+        if (fs.existsSync(root)) {
+          drives.push({ name: root, type: "dir", size: 0, fullPath: root });
+        }
+      } catch {
+        // Skip inaccessible drive
+      }
+    }
+    return drives;
   }
 
   private loadLocal(): void {
     try {
-      if (this.isNativeLinux) {
-        const names = fs.readdirSync(this.localDir, { withFileTypes: true });
-        this.localEntries = names
-          .map((d) => {
-            const full = path.join(this.localDir, d.name);
-            let size = 0;
-            try {
-              if (!d.isDirectory()) size = fs.statSync(full).size;
-            } catch {
-              // Ignore unreadable stat
-            }
-            return {
-              name: d.name,
-              type: (d.isDirectory() ? "dir" : "file") as "dir" | "file",
-              size,
-              fullPath: full,
-            };
-          })
-          .sort((a, b) => (a.type !== b.type ? (a.type === "dir" ? -1 : 1) : a.name.localeCompare(b.name)));
+      if (this.localSource === "host") {
+        if (process.platform === "win32" && this.hostDir === "__DRIVES__") {
+          this.localEntries = this.listWindowsDrives();
+        } else {
+          const names = fs.readdirSync(this.hostDir, { withFileTypes: true });
+          this.localEntries = names
+            .map((d) => {
+              const full = path.join(this.hostDir, d.name);
+              let size = 0;
+              try {
+                if (!d.isDirectory()) size = fs.statSync(full).size;
+              } catch {
+                // Ignore unreadable stat
+              }
+              return {
+                name: d.name,
+                type: (d.isDirectory() ? "dir" : "file") as "dir" | "file",
+                size,
+                fullPath: full,
+              };
+            })
+            .sort((a, b) => (a.type !== b.type ? (a.type === "dir" ? -1 : 1) : a.name.localeCompare(b.name)));
+        }
       } else {
-        this.localEntries = this.kernel.vfs.listDir(this.localDir).map((n) => ({
+        this.localEntries = this.kernel.vfs.listDir(this.vfsDir).map((n) => ({
           name: n.name,
           type: n.type,
           size: n.type === "file" ? (n.content?.length ?? 0) : 0,
-          fullPath: this.localDir === "/" ? `/${n.name}` : `${this.localDir}/${n.name}`,
+          fullPath: this.vfsDir === "/" ? `/${n.name}` : `${this.vfsDir}/${n.name}`,
         }));
       }
-    } catch {
+    } catch (err) {
       this.localEntries = [];
+      this.status = `Erro ao ler pasta local: ${(err as Error).message}`;
     }
     this.localSel = Math.min(this.localSel, Math.max(0, this.localEntries.length - 1));
+    this.localScroll = Math.min(this.localScroll, this.localSel);
   }
 
   private async loadRemote(): Promise<void> {
@@ -127,7 +178,7 @@ export class SftpManagerApp implements WindowApp {
     this.actions.requestRender();
 
     try {
-      if (this.isNativeLinux) {
+      if (this.localSource === "host") {
         await ssh.sftpUploadFromHost(item.fullPath, remoteDest);
       } else {
         const content = this.kernel.vfs.readFile(item.fullPath);
@@ -155,23 +206,27 @@ export class SftpManagerApp implements WindowApp {
       this.status = "Selecione um arquivo no painel Remoto para baixar.";
       return;
     }
+    if (this.localSource === "host" && this.hostDir === "__DRIVES__") {
+      this.status = "Abra um disco/pasta no painel PC Real antes de baixar.";
+      return;
+    }
     this.busy = true;
     this.status = `Baixando ${item.name} via SFTP...`;
     this.actions.requestRender();
 
     try {
-      if (this.isNativeLinux) {
-        const localDest = path.join(this.localDir, item.name);
+      if (this.localSource === "host") {
+        const localDest = path.join(this.hostDir, item.name);
         await ssh.sftpDownloadToHost(item.fullPath, localDest);
         this.status = `Download concluido: ${localDest}`;
       } else {
         const content = await ssh.readFile(item.fullPath);
-        const vfsDest = this.localDir === "/" ? `/${item.name}` : `${this.localDir}/${item.name}`;
+        const vfsDest = this.vfsDir === "/" ? `/${item.name}` : `${this.vfsDir}/${item.name}`;
         this.kernel.vfs.writeFile(vfsDest, content, this.kernel.config.username);
         this.status = `Download concluido: VFS:${vfsDest}`;
+        this.actions.refreshDesktopIcons();
       }
       this.loadLocal();
-      this.actions.refreshDesktopIcons();
     } catch (err) {
       this.status = `Erro no Download: ${(err as Error).message}`;
     } finally {
@@ -182,12 +237,24 @@ export class SftpManagerApp implements WindowApp {
 
   private goUp(pane: "local" | "remote"): void {
     if (pane === "local") {
-      this.localDir = this.isNativeLinux ? path.dirname(this.localDir) : normalizeVfsPath(`${this.localDir}/..`);
+      if (this.localSource === "host") {
+        if (process.platform === "win32" && this.hostDir === "__DRIVES__") return;
+        const parent = path.dirname(this.hostDir);
+        if (process.platform === "win32" && parent === this.hostDir) {
+          this.hostDir = "__DRIVES__";
+        } else {
+          this.hostDir = parent;
+        }
+      } else {
+        this.vfsDir = normalizeVfsPath(`${this.vfsDir}/..`);
+      }
       this.localSel = 0;
+      this.localScroll = 0;
       this.loadLocal();
     } else {
       this.remoteDir = normalizeVfsPath(`${this.remoteDir}/..`);
       this.remoteSel = 0;
+      this.remoteScroll = 0;
       void this.loadRemote().then(() => this.actions.requestRender());
     }
   }
@@ -197,8 +264,9 @@ export class SftpManagerApp implements WindowApp {
       const item = this.localEntries[this.localSel];
       if (!item) return;
       if (item.type === "dir") {
-        this.localDir = item.fullPath;
+        this.currentLocalDir = item.fullPath;
         this.localSel = 0;
+        this.localScroll = 0;
         this.loadLocal();
       } else {
         void this.uploadSelected();
@@ -209,6 +277,7 @@ export class SftpManagerApp implements WindowApp {
       if (item.type === "dir") {
         this.remoteDir = item.fullPath;
         this.remoteSel = 0;
+        this.remoteScroll = 0;
         void this.loadRemote().then(() => this.actions.requestRender());
       } else {
         void this.downloadSelected();
@@ -227,15 +296,33 @@ export class SftpManagerApp implements WindowApp {
     buf.drawText(rect.x + 24, rect.y, "[<< Download]", { fg: theme.warning, bg: theme.surfaceBg, bold: true });
     buf.drawText(rect.x + 38, rect.y, "[Atualizar]", { fg: theme.accent, bg: theme.surfaceBg, bold: true });
     buf.drawText(rect.x + 50, rect.y, "[^ Subir]", { fg: theme.windowFg, bg: theme.surfaceBg, bold: true });
+    if (!this.isNativeLinux) {
+      const modeBtn = this.localSource === "host" ? "[PC Real]" : "[  VFS  ]";
+      buf.drawText(rect.x + 60, rect.y, modeBtn, {
+        fg: this.localSource === "host" ? theme.success : theme.warning,
+        bg: theme.surfaceBg,
+        bold: true,
+      });
+    }
 
     const halfW = Math.floor(rect.w / 2);
     const bodyH = Math.max(1, rect.h - 3);
 
+    // Clamp scroll windows to keep selection visible
+    if (this.localSel < this.localScroll) this.localScroll = this.localSel;
+    if (this.localSel >= this.localScroll + bodyH) this.localScroll = this.localSel - bodyH + 1;
+    if (this.remoteSel < this.remoteScroll) this.remoteScroll = this.remoteSel;
+    if (this.remoteSel >= this.remoteScroll + bodyH) this.remoteScroll = this.remoteSel - bodyH + 1;
+
     // Row 1: Pane headers
+    const localLabel =
+      this.localSource === "host"
+        ? `PC REAL: ${this.hostDir === "__DRIVES__" ? "Discos (Windows)" : this.hostDir}`
+        : `VFS: ${this.vfsDir}`;
     buf.drawText(
       rect.x + 1,
       rect.y + 1,
-      `LOCAL: ${this.localDir}`,
+      localLabel,
       { fg: this.activePane === "local" ? theme.accent : theme.mutedFg, bg: theme.windowBg, bold: this.activePane === "local" },
       halfW - 2,
     );
@@ -254,9 +341,10 @@ export class SftpManagerApp implements WindowApp {
 
     // Local pane list
     for (let r = 0; r < bodyH; r++) {
-      const item = this.localEntries[r];
+      const idx = this.localScroll + r;
+      const item = this.localEntries[idx];
       if (!item) break;
-      const sel = this.activePane === "local" && r === this.localSel;
+      const sel = this.activePane === "local" && idx === this.localSel;
       const bg = sel ? theme.selectionBg : theme.windowBg;
       const fg = sel ? theme.selectionFg : item.type === "dir" ? theme.accent : theme.windowFg;
       buf.fillRect({ x: rect.x, y: rect.y + 2 + r, w: halfW, h: 1 }, { fg, bg });
@@ -269,9 +357,10 @@ export class SftpManagerApp implements WindowApp {
       buf.drawText(rect.x + halfW + 2, rect.y + 4, "abrir sessao SSH/SFTP.", { fg: theme.mutedFg, bg: theme.windowBg }, rect.w - halfW - 3);
     } else {
       for (let r = 0; r < bodyH; r++) {
-        const item = this.remoteEntries[r];
+        const idx = this.remoteScroll + r;
+        const item = this.remoteEntries[idx];
         if (!item) break;
-        const sel = this.activePane === "remote" && r === this.remoteSel;
+        const sel = this.activePane === "remote" && idx === this.remoteSel;
         const bg = sel ? theme.selectionBg : theme.windowBg;
         const fg = sel ? theme.selectionFg : item.type === "dir" ? theme.success : theme.windowFg;
         buf.fillRect({ x: rect.x + halfW + 1, y: rect.y + 2 + r, w: rect.w - halfW - 1, h: 1 }, { fg, bg });
@@ -296,6 +385,10 @@ export class SftpManagerApp implements WindowApp {
       this.activePane = this.activePane === "local" ? "remote" : "local";
       return;
     }
+    if (!ev.ctrl && !ev.alt && (ev.char === "h" || ev.char === "H")) {
+      this.toggleLocalSource();
+      return;
+    }
     if (ev.name === "backspace") {
       this.goUp(this.activePane);
       return;
@@ -317,6 +410,16 @@ export class SftpManagerApp implements WindowApp {
   public onMouse(ev: MouseEvent, localX: number, localY: number, rect: Rect): void {
     const halfW = Math.floor(rect.w / 2);
 
+    if (ev.action === "scroll") {
+      const delta = (ev.scrollDelta ?? 0) < 0 ? -3 : 3;
+      if (localX < halfW) {
+        this.localSel = Math.max(0, Math.min(Math.max(0, this.localEntries.length - 1), this.localSel + delta));
+      } else {
+        this.remoteSel = Math.max(0, Math.min(Math.max(0, this.remoteEntries.length - 1), this.remoteSel + delta));
+      }
+      return;
+    }
+
     if (ev.action === "down" && ev.button === "left") {
       if (localY === 0) {
         if (localX >= 1 && localX <= 10) this.actions.openSshConnector();
@@ -324,16 +427,18 @@ export class SftpManagerApp implements WindowApp {
         else if (localX >= 24 && localX <= 36) void this.downloadSelected();
         else if (localX >= 38 && localX <= 48) void this.refreshAll();
         else if (localX >= 50 && localX <= 58) this.goUp(this.activePane);
+        else if (!this.isNativeLinux && localX >= 60 && localX <= 69) this.toggleLocalSource();
         return;
       }
 
       if (localY >= 2 && localY < rect.h - 1) {
-        const idx = localY - 2;
         if (localX < halfW) {
           this.activePane = "local";
+          const idx = this.localScroll + (localY - 2);
           if (idx < this.localEntries.length) this.localSel = idx;
         } else if (localX > halfW) {
           this.activePane = "remote";
+          const idx = this.remoteScroll + (localY - 2);
           if (idx < this.remoteEntries.length) this.remoteSel = idx;
         }
       }
@@ -341,15 +446,20 @@ export class SftpManagerApp implements WindowApp {
     }
 
     if (ev.action === "doubleclick" && localY >= 2 && localY < rect.h - 1) {
-      const idx = localY - 2;
-      if (localX < halfW && idx < this.localEntries.length) {
-        this.activePane = "local";
-        this.localSel = idx;
-        this.activateSelected("local");
-      } else if (localX > halfW && idx < this.remoteEntries.length) {
-        this.activePane = "remote";
-        this.remoteSel = idx;
-        this.activateSelected("remote");
+      if (localX < halfW) {
+        const idx = this.localScroll + (localY - 2);
+        if (idx < this.localEntries.length) {
+          this.activePane = "local";
+          this.localSel = idx;
+          this.activateSelected("local");
+        }
+      } else if (localX > halfW) {
+        const idx = this.remoteScroll + (localY - 2);
+        if (idx < this.remoteEntries.length) {
+          this.activePane = "remote";
+          this.remoteSel = idx;
+          this.activateSelected("remote");
+        }
       }
     }
   }
