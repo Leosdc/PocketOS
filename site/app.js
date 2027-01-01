@@ -9,7 +9,16 @@
     return node;
   }
 
-  // 1. Scroll progress bar & smooth IntersectionObserver reveals
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function triggerAnim(node, className) {
+    if (!node || reducedMotion) return;
+    node.classList.remove(className);
+    void node.offsetWidth;
+    node.classList.add(className);
+  }
+
+  // 1. Scroll progress bar, cursor spotlight, Hero 3D tilt, Scroll-spy & reveals
   const progressBar = document.getElementById('scroll-progress');
   window.addEventListener('scroll', () => {
     const h = document.documentElement;
@@ -17,6 +26,56 @@
     const pct = Math.min(100, (h.scrollTop / max) * 100);
     if (progressBar) progressBar.style.width = pct.toFixed(1) + '%';
   }, { passive: true });
+
+  const cursorGlow = document.getElementById('cursor-glow');
+  if (cursorGlow && !reducedMotion && window.matchMedia('(pointer: fine)').matches) {
+    let rafPending = false;
+    let lastX = 0;
+    let lastY = 0;
+    window.addEventListener('mousemove', (e) => {
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (!rafPending) {
+        rafPending = true;
+        requestAnimationFrame(() => {
+          cursorGlow.style.setProperty('--mx', lastX + 'px');
+          cursorGlow.style.setProperty('--my', lastY + 'px');
+          rafPending = false;
+        });
+      }
+    }, { passive: true });
+  }
+
+  const heroWin = document.getElementById('hero-window');
+  if (heroWin && !reducedMotion && window.matchMedia('(pointer: fine)').matches) {
+    heroWin.addEventListener('mousemove', (e) => {
+      const rect = heroWin.getBoundingClientRect();
+      const nx = (e.clientX - rect.left) / rect.width - 0.5;
+      const ny = (e.clientY - rect.top) / rect.height - 0.5;
+      const rx = (-ny * 5).toFixed(2);
+      const ry = (nx * 6).toFixed(2);
+      heroWin.style.transform = 'perspective(900px) rotateX(' + rx + 'deg) rotateY(' + ry + 'deg) translateY(-2px)';
+    });
+    heroWin.addEventListener('mouseleave', () => {
+      heroWin.style.transform = '';
+    });
+  }
+
+  const navLinks = Array.from(document.querySelectorAll('.nav-link'));
+  const spyObs = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      const id = entry.target.id;
+      navLinks.forEach((link) => {
+        link.classList.toggle('is-active', link.getAttribute('href') === '#' + id);
+      });
+    });
+  }, { rootMargin: '-30% 0px -55% 0px' });
+
+  ['sobre', 'prints', 'health', 'changelog', 'github', 'comunidade'].forEach((id) => {
+    const sec = document.getElementById(id);
+    if (sec) spyObs.observe(sec);
+  });
 
   const revealObs = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
@@ -59,38 +118,107 @@
     });
   }
 
-  // 3. Hero Terminal Interactive Chips
+  // 3. Hero Terminal Interactive Chips with Typewriter & Line-by-Line Reveal
   const termOutputs = {
     neofetch: {
       cmd: 'neofetch',
-      out: 'OS       PocketOS 1.0 (Debian 12 Bookworm)\nWM       PocketWM (VT100 + SGR Mouse + 24-bit TrueColor)\nTHEMES   8 paletas (3 temas OLED #000000)\nREMOTE   SSH PTY embutido + SFTP 2 paineis + Ctrl+C/X/V\nISO      UEFI + Legacy BIOS + Instalador TUI whiptail',
+      lines: [
+        'OS       PocketOS 1.0 (Debian 12 Bookworm)',
+        'WM       PocketWM (VT100 + SGR Mouse + 24-bit TrueColor)',
+        'THEMES   8 paletas (3 temas OLED #000000)',
+        'REMOTE   SSH PTY embutido + SFTP 2 paineis + Ctrl+C/X/V',
+        'ISO      UEFI + Legacy BIOS + Instalador TUI whiptail',
+      ],
     },
     sftp: {
       cmd: 'sftp ls /home/pocket',
-      out: 'drwxr-xr-x  4096  Desktop/\ndrwxr-xr-x  4096  Documents/\ndrwxr-xr-x  4096  Projects/\n-rw-r--r--   512  welcome.txt',
+      lines: [
+        'drwxr-xr-x  4096  Desktop/',
+        'drwxr-xr-x  4096  Documents/',
+        'drwxr-xr-x  4096  Projects/',
+        '-rw-r--r--   512  welcome.txt',
+      ],
     },
     iso: {
       cmd: 'npm run build:iso',
-      out: '[1/3] Compilando TypeScript do PocketOS... OK\n[2/3] Empacotando Debian 12 + Node 22 + Chromium + Xorg...\n[3/3] Gerada dist-iso/PocketOS-1.0-amd64.iso (UEFI + BIOS)',
+      lines: [
+        '[1/3] Compilando TypeScript do PocketOS... OK',
+        '[2/3] Empacotando Debian 12 + Node 22 + Chromium + Xorg...',
+        '[3/3] Gerada dist-iso/PocketOS-1.0-amd64.iso (UEFI + BIOS)',
+      ],
     },
     store: {
       cmd: 'store',
-      out: '[PocketStore APT] Modo: Debian APT Real / SSH / Standalone\n[OK] git          Sistema de controle de versao\n[OK] python3      Interpretador Python 3\n[  ] btop         Monitor moderno CPU/RAM/Disco',
+      lines: [
+        '[PocketStore APT] Modo: Debian APT Real / SSH / Standalone',
+        '[OK] git          Sistema de controle de versao',
+        '[OK] python3      Interpretador Python 3',
+        '[  ] btop         Monitor moderno CPU/RAM/Disco',
+      ],
+    },
+    boot: {
+      cmd: 'systemctl status pocketos.target',
+      lines: [
+        '[  OK  ] Started PocketKernel Virtual Filesystem & VFS.',
+        '[  OK  ] Started TrueColor 24-bit TUI Compositor (SGR ?1006h).',
+        '[  OK  ] Started OpenSSH PTY Bridge & Dual-Pane SFTP.',
+        '[  OK  ] Reached target PocketOS Graphical TUI Desktop (0.42s).',
+      ],
     },
   };
 
+  let termRunId = 0;
+
+  function runTerminalDemo(key) {
+    const data = termOutputs[key];
+    if (!data) return;
+    const runId = ++termRunId;
+    const cmdEl = document.getElementById('term-cmd');
+    const outEl = document.getElementById('term-out');
+    if (!cmdEl || !outEl) return;
+
+    if (reducedMotion) {
+      cmdEl.textContent = data.cmd;
+      outEl.textContent = data.lines.join('\n');
+      return;
+    }
+
+    cmdEl.textContent = '';
+    outEl.replaceChildren();
+    let i = 0;
+
+    function typeNext() {
+      if (runId !== termRunId) return;
+      if (i < data.cmd.length) {
+        cmdEl.textContent += data.cmd[i++];
+        setTimeout(typeNext, 26);
+        return;
+      }
+      data.lines.forEach((line, idx) => {
+        const span = el('span', 'term-line', line);
+        span.style.animationDelay = (idx * 70) + 'ms';
+        if (line.startsWith('[  OK  ]') || line.startsWith('[OK]')) {
+          span.classList.add('text-light-secondary', 'dark:text-dark-secondary');
+        }
+        outEl.appendChild(span);
+      });
+    }
+    typeNext();
+  }
+
   document.querySelectorAll('.tcmd-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const data = termOutputs[btn.getAttribute('data-tcmd')];
-      if (!data) return;
-      document.getElementById('term-cmd').textContent = data.cmd;
-      document.getElementById('term-out').textContent = data.out;
+      const key = btn.getAttribute('data-tcmd');
+      if (!termOutputs[key]) return;
+      runTerminalDemo(key);
       document.querySelectorAll('.tcmd-btn').forEach((b) => {
-        b.className = 'tcmd-btn px-2.5 py-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20';
+        b.className = 'tcmd-btn px-2.5 py-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container transition-all active:scale-95';
       });
-      btn.className = 'tcmd-btn px-2.5 py-1 rounded bg-dark-primary-container text-white';
+      btn.className = 'tcmd-btn px-2.5 py-1 rounded bg-dark-primary-container text-white transition-transform active:scale-95';
     });
   });
+
+  runTerminalDemo('neofetch');
 
   // 4. Modules Interactive Grid
   const appsInfo = {
@@ -143,6 +271,7 @@
       document.getElementById('app-title').textContent = info.title;
       document.getElementById('app-desc').textContent = info.desc;
       document.getElementById('app-cmd').textContent = info.cmd;
+      triggerAnim(document.getElementById('app-detail-card'), 'win-pop');
       document.querySelectorAll('.app-tile').forEach((t) => {
         t.classList.remove('border-dark-primary-container', 'bg-light-surface-container', 'dark:bg-dark-surface-container');
         t.classList.add('border-light-outline-variant', 'dark:border-neutral-20', 'bg-light-surface-container-low', 'dark:bg-dark-surface-container-low');
@@ -259,7 +388,7 @@
     },
   };
 
-  function renderShot(key) {
+  function renderShot(key, animate) {
     const s = shots[key];
     if (!s) return;
     document.getElementById('shot-win-title').textContent = s.title;
@@ -267,18 +396,22 @@
     const stage = document.getElementById('shot-stage');
     stage.replaceChildren();
     s.render(stage);
+    if (animate) {
+      triggerAnim(stage, 'win-pop');
+      triggerAnim(document.getElementById('shot-window'), 'scan-sweep');
+    }
   }
 
   document.querySelectorAll('.shot-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      renderShot(btn.getAttribute('data-shot'));
+      renderShot(btn.getAttribute('data-shot'), true);
       document.querySelectorAll('.shot-btn').forEach((b) => {
-        b.className = 'shot-btn px-3 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 font-label text-xs';
+        b.className = 'shot-btn px-3 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 font-label text-xs transition-all active:scale-95';
       });
-      btn.className = 'shot-btn px-3 py-1.5 rounded bg-dark-primary-container text-white font-label text-xs';
+      btn.className = 'shot-btn px-3 py-1.5 rounded bg-dark-primary-container text-white font-label text-xs transition-all active:scale-95';
     });
   });
-  renderShot('desktop');
+  renderShot('desktop', false);
 
   // 6. Animated Changelog Diff Viewer
   const diffs = {
@@ -375,11 +508,12 @@
   tabIssues.addEventListener('click', () => selectGhTab('issues'));
 
   // 8. Live GitHub REST API Sync (Safe DOM rendering with .textContent only)
-  function renderItemCard(item, isPr) {
+  function renderItemCard(item, isPr, idx) {
     const a = el(
       'a',
-      'p-5 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container flex flex-col gap-2 transition-colors',
+      'stagger-item is-shown card-hover p-5 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container flex flex-col gap-2',
     );
+    a.style.transitionDelay = Math.min(idx * 55, 300) + 'ms';
     a.href = item.html_url || ('https://github.com/' + REPO);
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
@@ -404,7 +538,9 @@
 
   async function syncGitHub() {
     const syncLabel = document.getElementById('health-sync-label');
+    const syncIcon = document.getElementById('refresh-gh-icon');
     if (syncLabel) syncLabel.textContent = 'Sincronizando...';
+    if (syncIcon) syncIcon.classList.add('is-spinning');
 
     try {
       const [repoRes, pullsRes, issuesRes, contribRes, userRes] = await Promise.all([
@@ -417,24 +553,30 @@
 
       if (repoRes.ok) {
         const repo = await repoRes.json();
-        document.getElementById('hc-stars').textContent = '★ ' + repo.stargazers_count + ' · ⑂ ' + repo.forks_count;
+        const starsEl = document.getElementById('hc-stars');
+        const pushedEl = document.getElementById('hc-pushed');
+        starsEl.textContent = '★ ' + repo.stargazers_count + ' · ⑂ ' + repo.forks_count;
         document.getElementById('hc-meta').textContent = (repo.license?.spdx_id || 'MIT') + ' • ' + (repo.language || 'TypeScript');
-        document.getElementById('hc-pushed').textContent = new Date(repo.pushed_at).toLocaleDateString('pt-BR');
+        pushedEl.textContent = new Date(repo.pushed_at).toLocaleDateString('pt-BR');
         document.getElementById('hc-branch').textContent = 'default: ' + repo.default_branch;
+        triggerAnim(starsEl, 'metric-pop');
+        triggerAnim(pushedEl, 'metric-pop');
       }
 
       if (pullsRes.ok) {
         const pulls = await pullsRes.json();
         const openPrs = pulls.filter((p) => p.state === 'open').length;
         const mergedPrs = pulls.filter((p) => Boolean(p.merged_at)).length;
-        document.getElementById('hc-prs-count').textContent = openPrs + ' abertos · ' + mergedPrs + ' merged';
+        const prsEl = document.getElementById('hc-prs-count');
+        prsEl.textContent = openPrs + ' abertos · ' + mergedPrs + ' merged';
+        triggerAnim(prsEl, 'metric-pop');
         tabPrs.textContent = 'Pull Requests (' + pulls.length + ')';
 
         panelPrs.replaceChildren();
         if (pulls.length === 0) {
           panelPrs.appendChild(el('p', 'font-label text-xs text-neutral-70', 'Nenhum Pull Request encontrado ainda.'));
         } else {
-          pulls.forEach((p) => panelPrs.appendChild(renderItemCard(p, true)));
+          pulls.forEach((p, idx) => panelPrs.appendChild(renderItemCard(p, true, idx)));
         }
       }
 
@@ -442,7 +584,9 @@
         const rawIssues = await issuesRes.json();
         const onlyIssues = rawIssues.filter((i) => !i.pull_request);
         const openCount = onlyIssues.filter((i) => i.state === 'open').length;
-        document.getElementById('hc-issues-count').textContent = openCount + ' abertas';
+        const issuesEl = document.getElementById('hc-issues-count');
+        issuesEl.textContent = openCount + ' abertas';
+        triggerAnim(issuesEl, 'metric-pop');
         document.getElementById('hc-issues-badge').textContent = openCount === 0 ? 'ZERO BUGS' : 'ATIVO';
         tabIssues.textContent = 'Issues (' + onlyIssues.length + ')';
 
@@ -453,7 +597,7 @@
               '[OK] Nenhuma issue aberta no momento — repositório saudável!'),
           );
         } else {
-          onlyIssues.forEach((i) => panelIssues.appendChild(renderItemCard(i, false)));
+          onlyIssues.forEach((i, idx) => panelIssues.appendChild(renderItemCard(i, false, idx)));
         }
       }
 
@@ -463,7 +607,7 @@
         const grid = document.getElementById('contributors-grid');
         grid.replaceChildren();
         contribs.forEach((c) => {
-          const card = el('a', 'p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container flex items-center gap-3 transition-colors');
+          const card = el('a', 'card-hover p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-neutral-20 hover:border-dark-primary-container flex items-center gap-3');
           card.href = c.html_url;
           card.target = '_blank';
           card.rel = 'noopener noreferrer';
@@ -491,6 +635,8 @@
       }
     } catch {
       if (syncLabel) syncLabel.textContent = 'Modo Offline';
+    } finally {
+      if (syncIcon) syncIcon.classList.remove('is-spinning');
     }
   }
 
